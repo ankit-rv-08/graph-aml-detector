@@ -1,5 +1,5 @@
 """
-Agentic AI Investigator for GraphAML using LangGraph and Google Gemini.
+Agentic AI Investigator for GraphAML using LangGraph, Google Gemini, and OpenRouter Fallback.
 Gathers neighborhood graph context from Neo4j and synthesizes a formal,
 non-hallucinated Suspicious Activity Report (SAR) narrative.
 """
@@ -14,6 +14,7 @@ from dotenv import load_dotenv, find_dotenv
 from langgraph.graph import StateGraph, START, END
 from langchain_core.messages import SystemMessage, HumanMessage
 from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_openai import ChatOpenAI
 
 # Add parent path to discover backend modules
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -32,6 +33,39 @@ class InvestigatorState(TypedDict):
     alert_data: Dict[str, Any]
     graph_context: str
     sar_report: str
+
+
+def get_robust_llm():
+    """
+    Constructs an LLM with LangChain native fallback:
+    Primary: Google Gemini (gemini-3.5-flash)
+    Fallback: OpenRouter Llama 3.3 70B Instruct (Free)
+    """
+    gemini_key = os.getenv("GEMINI_API_KEY")
+    gemini_model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
+    openrouter_key = os.getenv("OPENROUTER_API_KEY")
+
+    primary_llm = ChatGoogleGenerativeAI(
+        model=gemini_model,
+        temperature=0.1,
+        google_api_key=gemini_key,
+        max_retries=1
+    )
+
+    fallbacks = []
+    if openrouter_key and openrouter_key != "your-openrouter-api-key":
+        fallback_llm = ChatOpenAI(
+            model="meta-llama/llama-3.3-70b-instruct:free",
+            openai_api_key=openrouter_key,
+            openai_api_base="https://openrouter.ai/api/v1",
+            temperature=0.1,
+            max_retries=2
+        )
+        fallbacks.append(fallback_llm)
+
+    if fallbacks:
+        return primary_llm.with_fallbacks(fallbacks)
+    return primary_llm
 
 
 def context_gatherer(state: InvestigatorState) -> Dict[str, Any]:
@@ -113,22 +147,11 @@ def sar_writer(state: InvestigatorState) -> Dict[str, Any]:
     """
     Node 2: SAR Writer.
     Synthesizes the deterministic evidence and graph context into a formal,
-    audit-ready Suspicious Activity Report (SAR) narrative using Gemini.
+    audit-ready Suspicious Activity Report (SAR) narrative using robust LLM (with fallback).
     """
     alert = state.get("alert_data", {})
     context = state.get("graph_context", "")
-    logger.info("SAR Writer: Generating report with Gemini for alert %s...", alert.get("alert_type"))
-
-    api_key = os.getenv("GEMINI_API_KEY")
-    if not api_key:
-        fallback_msg = (
-            "ERROR: GEMINI_API_KEY is not configured in .env. "
-            "Please provide a valid Google Gemini API key to generate AI case narratives."
-        )
-        logger.error(fallback_msg)
-        return {"sar_report": fallback_msg}
-
-    model_name = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
+    logger.info("SAR Writer: Generating report with robust LLM for alert %s...", alert.get("alert_type"))
 
     system_prompt = (
         "You are a Senior Financial Compliance Officer and Certified Anti-Money Laundering Specialist (CAMS).\n"
@@ -155,47 +178,24 @@ def sar_writer(state: InvestigatorState) -> Dict[str, Any]:
     )
 
     try:
-        from google import genai
-        from google.genai import types
-
-        client = genai.Client(api_key=api_key)
-        full_content = f"{system_prompt}\n\n---\n\n{user_prompt}"
-        response = client.models.generate_content(
-            model=model_name,
-            contents=full_content,
-            config=types.GenerateContentConfig(
-                temperature=0.1,
-                max_output_tokens=2048,
+        robust_llm = get_robust_llm()
+        response = robust_llm.invoke([
+            SystemMessage(content=system_prompt),
+            HumanMessage(content=user_prompt)
+        ])
+        if isinstance(response.content, list):
+            sar_text = "".join(
+                block.get("text", "") if isinstance(block, dict) else str(block)
+                for block in response.content
             )
-        )
-        sar_text = response.text or ""
+        else:
+            sar_text = str(response.content)
         return {"sar_report": sar_text}
     except Exception as exc:
-        logger.warning("Primary genai client call failed (%s), attempting LangChain fallback...", exc)
-        try:
-            llm = ChatGoogleGenerativeAI(
-                model=model_name,
-                temperature=0.1,
-                google_api_key=api_key,
-                max_retries=1
-            )
-            response = llm.invoke([
-                SystemMessage(content=system_prompt),
-                HumanMessage(content=user_prompt)
-            ])
-            if isinstance(response.content, list):
-                sar_text = "".join(
-                    block.get("text", "") if isinstance(block, dict) else str(block)
-                    for block in response.content
-                )
-            else:
-                sar_text = str(response.content)
-            return {"sar_report": sar_text}
-        except Exception as fallback_exc:
-            logger.error("Failed to generate SAR: %s", fallback_exc)
-            return {
-                "sar_report": f"Automated SAR generation encountered an error: {fallback_exc}. Please verify Gemini API quota and key."
-            }
+        logger.error("Failed to generate SAR: %s", exc)
+        return {
+            "sar_report": f"Automated SAR generation encountered an error: {exc}. Please verify Gemini/OpenRouter API credentials."
+        }
 
 
 def build_investigator_graph():
