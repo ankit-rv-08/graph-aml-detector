@@ -106,18 +106,22 @@ def detect_fan_out(min_recipients: int = 5, window_hours: float = 1.0) -> List[D
     return alerts
 
 
-def detect_cycles() -> List[Dict[str, Any]]:
+def detect_cycles(min_hop_amount: float = 10000.0) -> List[Dict[str, Any]]:
     """
     Detects circular layering cycles (A -> B -> C -> A or 3-4 hops).
-    Returns unique cycles with member user details and transaction trail.
+    Filters for high-value AML laundering flows (hop amount >= min_hop_amount)
+    to ignore organic low-value retail cycles.
     """
     alerts = []
     # 3-hop cycle query using Neo4j path matching
-    query_3hop = """
+    query_3hop = f"""
     MATCH path = (a:User)-[:INITIATED]->(t1:Transaction)-[:SENT_TO]->(b:User)
                  -[:INITIATED]->(t2:Transaction)-[:SENT_TO]->(c:User)
                  -[:INITIATED]->(t3:Transaction)-[:SENT_TO]->(a)
     WHERE a.id <> b.id AND b.id <> c.id AND a.id <> c.id
+      AND t1.amount >= {min_hop_amount}
+      AND t2.amount >= {min_hop_amount}
+      AND t3.amount >= {min_hop_amount}
     RETURN a.id AS a_id, a.name AS a_name,
            b.id AS b_id, b.name AS b_name,
            c.id AS c_id, c.name AS c_name,
@@ -127,12 +131,16 @@ def detect_cycles() -> List[Dict[str, Any]]:
     """
 
     # 4-hop cycle query
-    query_4hop = """
+    query_4hop = f"""
     MATCH path = (a:User)-[:INITIATED]->(t1:Transaction)-[:SENT_TO]->(b:User)
                  -[:INITIATED]->(t2:Transaction)-[:SENT_TO]->(c:User)
                  -[:INITIATED]->(t3:Transaction)-[:SENT_TO]->(d:User)
                  -[:INITIATED]->(t4:Transaction)-[:SENT_TO]->(a)
     WHERE a.id <> b.id AND b.id <> c.id AND c.id <> d.id AND a.id <> d.id
+      AND t1.amount >= {min_hop_amount}
+      AND t2.amount >= {min_hop_amount}
+      AND t3.amount >= {min_hop_amount}
+      AND t4.amount >= {min_hop_amount}
     RETURN a.id AS a_id, a.name AS a_name,
            b.id AS b_id, b.name AS b_name,
            c.id AS c_id, c.name AS c_name,

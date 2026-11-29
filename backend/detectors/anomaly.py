@@ -20,9 +20,9 @@ logger = logging.getLogger("graph_aml.detectors.anomaly")
 
 
 def detect_behavioral_anomalies(
-    z_threshold: float = 2.0,
+    z_threshold: float = 3.0,
     min_amount_threshold: float = 10000.0,
-    min_history_count: int = 3
+    min_history_count: int = 5
 ) -> List[Dict[str, Any]]:
     """
     Identifies behavioral spending anomalies using parametric statistical baselines.

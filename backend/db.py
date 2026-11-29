@@ -66,10 +66,12 @@ def close_db_driver() -> None:
         logger.info("Neo4j Driver closed successfully.")
 
 
-def get_session(database: str = "neo4j") -> Session:
+def get_session(database: Optional[str] = None) -> Session:
     """Acquires a new database session from the driver pool."""
     driver = get_db_driver()
-    return driver.session(database=database)
+    if database:
+        return driver.session(database=database)
+    return driver.session()
 
 
 def verify_connection() -> bool:
