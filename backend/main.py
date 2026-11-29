@@ -209,10 +209,12 @@ def analyze_graph():
 
 
 @app.get("/api/alerts")
-def get_cached_alerts():
-    """Returns currently registered alerts without re-running the full query suite."""
-    if not ALERTS_STORE:
-        # If cache is empty, trigger an analysis
+def get_alerts(refresh: bool = False):
+    """
+    Returns alerts detected by the multi-method detection engine.
+    If refresh=True or cache is empty, executes the full orchestrator suite.
+    """
+    if refresh or not ALERTS_STORE:
         return analyze_graph()
     return {
         "status": "success",
