@@ -18,7 +18,7 @@ export default function DashboardPage() {
   const [alerts, setAlerts] = useState<AlertItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
-  const [filterRisk, setFilterRisk] = useState<string>('ALL');
+  const [filter, setFilter] = useState<string>('ALL');
   const [refreshing, setRefreshing] = useState<boolean>(false);
 
   // Metrics state
@@ -75,7 +75,7 @@ export default function DashboardPage() {
 
   // Filtered Alerts by Risk Level
   const filteredAlerts = alerts.filter((a) => {
-    return filterRisk === 'ALL' || a.risk_level === filterRisk;
+    return filter === 'ALL' || a.risk_level === filter;
   });
 
   const getTypologyLabel = (type: string) => {
@@ -252,9 +252,9 @@ export default function DashboardPage() {
             {['ALL', 'CRITICAL', 'HIGH', 'MEDIUM'].map((level) => (
               <button
                 key={level}
-                onClick={() => setFilterRisk(level)}
+                onClick={() => setFilter(level)}
                 className={`px-3 py-1 rounded-lg transition-all ${
-                  filterRisk === level
+                  filter === level
                     ? 'bg-[#0F5132] text-white font-bold shadow-xs'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
                 }`}
@@ -294,7 +294,7 @@ export default function DashboardPage() {
               ) : filteredAlerts.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-12 text-center text-slate-400 text-sm">
-                    No active alerts match your current filter ({filterRisk}).
+                    No active alerts match your current filter ({filter}).
                   </td>
                 </tr>
               ) : (

@@ -174,9 +174,9 @@ export default function CaseFileModal({ isOpen, onClose, alertId }: CaseFileModa
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex justify-end animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex justify-end animate-in fade-in duration-200">
       {/* Sliding Drawer Panel */}
-      <div className="w-[92vw] max-w-6xl h-full bg-[#F9F9F8] shadow-2xl flex flex-col border-l border-[#E5E5E0] animate-in slide-in-from-right duration-300">
+      <div className="w-[90vw] max-w-6xl h-full bg-[#F9F9F8] shadow-2xl flex flex-col border-l border-[#E5E5E0] animate-in slide-in-from-right duration-300">
         
         {/* ================================================================= */}
         {/* 1. Header Bar */}
@@ -273,9 +273,9 @@ export default function CaseFileModal({ isOpen, onClose, alertId }: CaseFileModa
                     <Sparkles className="w-6 h-6 text-[#FF7A59] animate-spin" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-bold text-slate-900">AI Investigator analyzing graph topology...</h3>
+                    <h3 className="text-sm font-bold text-slate-900">Agent is analyzing graph...</h3>
                     <p className="text-xs text-slate-500 mt-1 max-w-sm">
-                      Gathering Neo4j neighborhood context and synthesizing formal FinCEN SAR narrative.
+                      Gathering Neo4j neighborhood context and synthesizing formal FinCEN SAR narrative via LangGraph.
                     </p>
                   </div>
                   <div className="w-48 h-1.5 bg-slate-100 rounded-full overflow-hidden">
