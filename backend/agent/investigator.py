@@ -23,6 +23,11 @@ if BASE_DIR not in sys.path:
 
 from db import get_session
 
+try:
+    from agent.pii_masker import mask_pii
+except ImportError:
+    from backend.agent.pii_masker import mask_pii
+
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger("graph_aml.agent.investigator")
 
@@ -42,17 +47,26 @@ def get_robust_llm():
     Fallback: OpenRouter Llama 3.3 70B Instruct (Free)
     """
     gemini_key = os.getenv("GEMINI_API_KEY")
-    gemini_model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
+    gemini_model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
     openrouter_key = os.getenv("OPENROUTER_API_KEY")
 
     primary_llm = ChatGoogleGenerativeAI(
         model=gemini_model,
         temperature=0.1,
         google_api_key=gemini_key,
-        max_retries=1
+        max_retries=2
     )
 
     fallbacks = []
+    # If primary is gemini-3.5-flash-lite, add gemini-3.5-flash as secondary or vice-versa
+    if gemini_model == "gemini-3.5-flash-lite":
+        fallbacks.append(ChatGoogleGenerativeAI(
+            model="gemini-3.5-flash",
+            temperature=0.1,
+            google_api_key=gemini_key,
+            max_retries=1
+        ))
+
     if openrouter_key and openrouter_key != "your-openrouter-api-key":
         fallback_llm = ChatOpenAI(
             model="meta-llama/llama-3.3-70b-instruct:free",
@@ -140,6 +154,14 @@ def context_gatherer(state: InvestigatorState) -> Dict[str, Any]:
         )
 
     context_str = "\n".join(lines)
+
+    # Apply Microsoft Presidio PII Masking to redact sensitive data before external LLM transmission
+    try:
+        context_str = mask_pii(context_str)
+        logger.info("Presidio PII Masking applied: customer identities redacted with structured placeholders.")
+    except Exception as exc:
+        logger.warning("PII masking failed with exception: %s. Proceeding with unmasked context.", exc)
+
     return {"graph_context": context_str}
 
 

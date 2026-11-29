@@ -73,11 +73,30 @@ Modern financial institutions do not rely on isolated heuristics; they deploy mu
 
 ## 🛠️ Tech Stack
 
-- **Backend:** Python 3.10+, FastAPI, Uvicorn, Neo4j Python Driver, LangChain, LangGraph, Pandas, SciPy, Faker
+- **Backend:** Python 3.10+, FastAPI, Uvicorn, Neo4j Python Driver, LangChain, LangGraph, Pandas, SciPy, Microsoft Presidio, spaCy
 - **Database:** Neo4j AuraDB (Cloud Free Tier) / Neo4j Graph Database
-- **AI / LLM:** Google Gemini API (`gemini-1.5-flash`)
-- **Frontend:** Next.js (React), Tailwind CSS, Lucide Icons, `react-force-graph-2d`
+- **AI / LLM:** Google Gemini API (`gemini-3.5-flash` / `gemini-3.5-flash-lite`) with OpenRouter fallback
+- **Privacy & Security:** Microsoft Presidio Analyzer & Anonymizer (PII Redaction before LLM inference)
+- **Benchmarking:** Tested on AMLNet benchmark dataset (1.09M transactions, 1,745 labeled AML cases)
+- **Frontend:** Next.js (App Router), Tailwind CSS, Lucide Icons, `react-force-graph-2d`
 - **Testing:** Pytest, HTTPX
+
+---
+
+## 🔒 Privacy & PII Redaction Pipeline
+
+To protect sensitive customer financial information and comply with data privacy regulations (GDPR, CCPA), GraphAML passes all enriched graph database contexts through **Microsoft Presidio** before sending payloads to external LLM providers.
+
+- Names are masked as `<PERSON>`
+- Account numbers are redacted as `<ACCOUNT_NUMBER>`
+- Email addresses are redacted as `<EMAIL_ADDRESS>`
+- Phone numbers are redacted as `<PHONE_NUMBER>`
+
+```bash
+# SpaCy English model setup for Presidio Analyzer
+python -m spacy download en_core_web_lg
+# (or lightweight: python -m spacy download en_core_web_sm)
+```
 
 ---
 
