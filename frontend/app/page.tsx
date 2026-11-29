@@ -13,8 +13,10 @@ import {
 } from 'lucide-react';
 import { getAlerts, AlertItem } from '@/lib/api';
 import CaseFileModal from '@/components/CaseFileModal';
+import { useSearch } from '@/context/SearchContext';
 
 export default function DashboardPage() {
+  const { searchQuery } = useSearch();
   const [alerts, setAlerts] = useState<AlertItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -29,6 +31,7 @@ export default function DashboardPage() {
 
   // Selected Alert ID for Case File Modal Drawer
   const [selectedAlert, setSelectedAlert] = useState<string | null>(null);
+  const [refreshToast, setRefreshToast] = useState<string | null>(null);
 
   const fetchAlertsData = async (isRefresh: boolean = false) => {
     try {
@@ -57,6 +60,11 @@ export default function DashboardPage() {
       setCriticalCount(data.critical_count !== undefined ? data.critical_count : critCnt);
       setHighCount(data.high_count !== undefined ? data.high_count : hiCnt);
       setTotalUsers(data.total_users_monitored || 100);
+
+      if (isRefresh) {
+        setRefreshToast(`Detection suite refreshed successfully! Indexed ${alertList.length} verified typologies.`);
+        setTimeout(() => setRefreshToast(null), 4000);
+      }
     } catch (err: any) {
       console.error('Error fetching alerts:', err);
       setError(
@@ -73,9 +81,23 @@ export default function DashboardPage() {
     fetchAlertsData();
   }, []);
 
-  // Filtered Alerts by Risk Level
+  // Filtered Alerts by Risk Level & TopBar Search Query
   const filteredAlerts = alerts.filter((a) => {
-    return filter === 'ALL' || a.risk_level === filter;
+    const matchesRisk = filter === 'ALL' || a.risk_level === filter;
+    if (!matchesRisk) return false;
+
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase().trim();
+
+    return (
+      a.id.toLowerCase().includes(q) ||
+      a.alert_type.toLowerCase().includes(q) ||
+      (a.user_name && a.user_name.toLowerCase().includes(q)) ||
+      (a.user_id && a.user_id.toLowerCase().includes(q)) ||
+      (a.description && a.description.toLowerCase().includes(q)) ||
+      (Array.isArray(a.users) && a.users.some(u => u.toLowerCase().includes(q))) ||
+      (Array.isArray(a.recipients) && a.recipients.some(r => r.toLowerCase().includes(q)))
+    );
   });
 
   const getTypologyLabel = (type: string) => {
@@ -122,6 +144,14 @@ export default function DashboardPage() {
           <span>{refreshing ? 'Scanning Graph...' : 'Refresh Detection Suite'}</span>
         </button>
       </div>
+
+      {/* Success Notification Toast */}
+      {refreshToast && (
+        <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 text-emerald-900 flex items-center gap-3 shadow-xs animate-in fade-in">
+          <Zap className="w-5 h-5 text-emerald-600 shrink-0" />
+          <div className="text-xs font-semibold">{refreshToast}</div>
+        </div>
+      )}
 
       {/* Error Banner */}
       {error && (

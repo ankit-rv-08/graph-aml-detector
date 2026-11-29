@@ -13,3 +13,23 @@ body {
   margin: 0;
   padding: 0;
 }
+
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+  #sar-report-content,
+  #sar-report-content * {
+    visibility: visible !important;
+  }
+  #sar-report-content {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 28px !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+}

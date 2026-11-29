@@ -293,11 +293,28 @@ export default function CaseFileModal({ isOpen, onClose, alertId }: CaseFileModa
                 </div>
               ) : (
                 // RENDERED REPORT USING REACT-MARKDOWN & SERIF FONT
-                <div className="font-serif text-slate-900 text-sm leading-relaxed space-y-4">
-                  <div className="p-3 bg-[#F9F9F8] rounded-lg border border-[#E5E5E0] text-xs font-sans flex items-center justify-between text-slate-600">
+                <div id="sar-report-content" className="font-serif text-slate-900 text-sm leading-relaxed space-y-4">
+                  {/* Official FinCEN Letterhead Header (Included in PDF Print) */}
+                  <div className="border-b-2 border-slate-900 pb-3 mb-4">
+                    <div className="flex items-center justify-between text-[11px] text-slate-500 uppercase tracking-widest font-sans font-bold">
+                      <span>Financial Crimes Enforcement Network (FinCEN)</span>
+                      <span>Form 111 (SAR)</span>
+                    </div>
+                    <h2 className="text-lg font-bold font-sans text-slate-900 mt-1">
+                      SUSPICIOUS ACTIVITY REPORT: CASE-{alertId}
+                    </h2>
+                    <div className="text-xs text-slate-600 font-sans mt-1 flex flex-wrap gap-x-4 gap-y-1">
+                      <span>Typology: <strong>{getTypologyTitle(alertType)}</strong></span>
+                      <span>Risk: <strong>{riskLevel}</strong></span>
+                      <span>Exposure: <strong>${totalAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}</strong></span>
+                      <span>Date: <strong>{investigation?.generated_at ? new Date(investigation.generated_at).toLocaleDateString() : new Date().toLocaleDateString()}</strong></span>
+                    </div>
+                  </div>
+
+                  <div className="p-3 bg-[#F9F9F8] rounded-lg border border-[#E5E5E0] text-xs font-sans flex items-center justify-between text-slate-600 print:hidden">
                     <span className="flex items-center gap-1.5 font-semibold text-[#0F5132]">
                       <ShieldCheck className="w-4 h-4" />
-                      FinCEN Form 111 Structure
+                      FinCEN Form 111 Structure Verified
                     </span>
                     <span className="text-slate-400 text-[11px]">
                       {investigation?.generated_at ? new Date(investigation.generated_at).toLocaleTimeString() : 'Verified'}

@@ -19,10 +19,10 @@ export default function Sidebar() {
 
   const navItems = [
     { name: 'Dashboard', href: '/', icon: LayoutDashboard },
-    { name: 'Case Files', href: '#case-files', icon: FolderOpen },
-    { name: 'Graph Topology', href: '#graph', icon: Network },
-    { name: 'Regulatory SARs', href: '#sars', icon: FileText },
-    { name: 'Settings', href: '#settings', icon: Settings },
+    { name: 'Case Files', href: '/case-files', icon: FolderOpen },
+    { name: 'Graph Topology', href: '/graph-topology', icon: Network },
+    { name: 'Regulatory SARs', href: '/regulatory-sars', icon: FileText },
+    { name: 'Settings', href: '/settings', icon: Settings },
   ];
 
   return (
