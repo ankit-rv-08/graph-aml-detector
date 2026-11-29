@@ -6,15 +6,15 @@ Handles driver lifecycle, connection pooling, and connectivity verification.
 import os
 import logging
 from typing import Optional
-from dotenv import load_dotenv
+from dotenv import load_dotenv, find_dotenv
 from neo4j import GraphDatabase, Driver, Session
 
 # Configure logging
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger("graph_aml.db")
 
-# Load environment variables
-load_dotenv()
+# Load environment variables from nearest .env (checks current directory and parent directories)
+load_dotenv(find_dotenv(), override=True)
 
 NEO4J_URI = os.getenv("NEO4J_URI", "neo4j+s://your-instance.databases.neo4j.io")
 NEO4J_USERNAME = os.getenv("NEO4J_USERNAME", "neo4j")
