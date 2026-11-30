@@ -17,21 +17,27 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(na
 logger = logging.getLogger("graph_aml.detectors.rules")
 
 
-def detect_structuring() -> List[Dict[str, Any]]:
+def detect_structuring(
+    lower_bound: float = 8000.0,
+    upper_bound: float = 9999.0,
+    min_tx_count: int = 2,
+    window_hours: float = 48.0
+) -> List[Dict[str, Any]]:
     """
-    Detects structuring (smurfing) patterns where a user initiates 3 or more
-    transactions between $9,000 and $9,999 within a 48-hour sliding window.
+    Detects structuring (smurfing) patterns where a user initiates multiple
+    transactions within a specified band (default: $8,000 - $9,999 AUD / USD)
+    within a sliding window (default 48 hours).
     
     Returns:
         List of standardized alert dictionaries.
     """
-    logger.info("Running Rule-Based Structuring Detector...")
+    logger.info("Running Rule-Based Structuring Detector ($%.0f - $%.0f)...", lower_bound, upper_bound)
     alerts = []
 
-    # Query all transactions falling in the smurfing band ($9,000 - $9,999)
-    query = """
+    # Query all transactions falling in the smurfing band
+    query = f"""
     MATCH (u:User)-[:INITIATED]->(t:Transaction)
-    WHERE t.amount >= 9000.0 AND t.amount <= 9999.0
+    WHERE t.amount >= {lower_bound} AND t.amount <= {upper_bound}
     RETURN u.id AS user_id,
            u.name AS user_name,
            t.id AS tx_id,
@@ -58,10 +64,11 @@ def detect_structuring() -> List[Dict[str, Any]]:
                 "timestamp": record["timestamp"]
             })
 
-    # Apply 48-hour sliding window evaluation per user
+    # Apply sliding window evaluation per user
+    window_seconds = window_hours * 3600.0
     for u_id, data in user_tx_map.items():
         txs = data["transactions"]
-        if len(txs) < 3:
+        if len(txs) < min_tx_count:
             continue
 
         # Parse timestamps into datetime objects
@@ -75,7 +82,7 @@ def detect_structuring() -> List[Dict[str, Any]]:
             except Exception as e:
                 logger.warning("Could not parse timestamp %s: %s", tx["timestamp"], e)
 
-        # Sliding window search for 3+ transactions within 48 hours (172,800 seconds)
+        # Sliding window search for min_tx_count+ transactions within window_hours
         flagged_tx_ids = set()
         total_flagged_amount = 0.0
 
@@ -83,12 +90,12 @@ def detect_structuring() -> List[Dict[str, Any]]:
             window = [parsed_txs[i]]
             for j in range(i + 1, len(parsed_txs)):
                 delta = (parsed_txs[j][0] - parsed_txs[i][0]).total_seconds()
-                if delta <= 48 * 3600:
+                if delta <= window_seconds:
                     window.append(parsed_txs[j])
                 else:
                     break
 
-            if len(window) >= 3:
+            if len(window) >= min_tx_count:
                 for _, item in window:
                     flagged_tx_ids.add(item["id"])
 

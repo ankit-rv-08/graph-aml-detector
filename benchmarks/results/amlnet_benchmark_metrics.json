@@ -15,34 +15,34 @@
       "flagged_count": 455,
       "true_positives": 1,
       "false_positives": 454,
-      "runtime_seconds": 1.634
+      "runtime_seconds": 6.272
     },
     "constrained_cycle_detector": {
-      "flagged_count": 0,
+      "flagged_count": 9,
       "true_positives": 0,
-      "false_positives": 0,
-      "runtime_seconds": 1.238,
+      "false_positives": 9,
+      "runtime_seconds": 2.352,
       "constraints_applied": [
         "Temporal progression (t1 <= t2 <= t3)",
-        "Cycle duration window <= 24 hours",
-        "Flow amount correlation <= 15% relative variance",
-        "Minimum transaction threshold >= $1,000"
+        "Cycle duration window <= 48 hours",
+        "Flow amount correlation <= 55% relative variance",
+        "Minimum transaction threshold >= $0.0"
       ]
     },
-    "false_positives_eliminated": 454
+    "false_positives_eliminated": 445
   },
   "holdout_evaluation_split_b": {
     "sample_size": 25001,
     "total_positives": 46,
     "production_defaults": {
       "tier_1_structuring": {
-        "true_positives": 0,
+        "true_positives": 2,
         "false_positives": 0,
         "true_negatives": 24955,
-        "false_negatives": 46,
-        "precision": 0.0,
-        "recall": 0.0,
-        "f1_score": 0.0,
+        "false_negatives": 44,
+        "precision": 1.0,
+        "recall": 0.0435,
+        "f1_score": 0.0833,
         "specificity": 1.0,
         "false_positive_rate": 0.0,
         "total_evaluated": 25001,
@@ -51,8 +51,8 @@
         "per_typology_recall": {
           "structuring": {
             "total_in_ground_truth": 8,
-            "detected": 0,
-            "recall": 0.0
+            "detected": 2,
+            "recall": 0.25
           },
           "layering": {
             "total_in_ground_truth": 35,
@@ -65,7 +65,7 @@
             "recall": 0.0
           }
         },
-        "runtime_seconds": 0.001
+        "runtime_seconds": 0.004
       },
       "tier_2_behavioral_anomaly": {
         "true_positives": 2,
@@ -97,18 +97,18 @@
             "recall": 0.3333
           }
         },
-        "runtime_seconds": 0.311
+        "runtime_seconds": 0.57
       },
       "tier_3_graph_topology": {
         "true_positives": 0,
-        "false_positives": 0,
-        "true_negatives": 24955,
+        "false_positives": 3,
+        "true_negatives": 24952,
         "false_negatives": 46,
         "precision": 0.0,
         "recall": 0.0,
         "f1_score": 0.0,
-        "specificity": 1.0,
-        "false_positive_rate": 0.0,
+        "specificity": 0.9999,
+        "false_positive_rate": 0.00012,
         "total_evaluated": 25001,
         "total_positives": 46,
         "total_negatives": 24955,
@@ -129,26 +129,26 @@
             "recall": 0.0
           }
         },
-        "runtime_seconds": 1.529
+        "runtime_seconds": 2.527
       },
       "hybrid_combined_suite": {
-        "true_positives": 2,
-        "false_positives": 0,
-        "true_negatives": 24955,
-        "false_negatives": 44,
-        "precision": 1.0,
-        "recall": 0.0435,
-        "f1_score": 0.0833,
-        "specificity": 1.0,
-        "false_positive_rate": 0.0,
+        "true_positives": 4,
+        "false_positives": 3,
+        "true_negatives": 24952,
+        "false_negatives": 42,
+        "precision": 0.5714,
+        "recall": 0.087,
+        "f1_score": 0.1509,
+        "specificity": 0.9999,
+        "false_positive_rate": 0.00012,
         "total_evaluated": 25001,
         "total_positives": 46,
         "total_negatives": 24955,
         "per_typology_recall": {
           "structuring": {
             "total_in_ground_truth": 8,
-            "detected": 0,
-            "recall": 0.0
+            "detected": 2,
+            "recall": 0.25
           },
           "layering": {
             "total_in_ground_truth": 35,
@@ -161,9 +161,9 @@
             "recall": 0.3333
           }
         },
-        "runtime_seconds": 1.842,
-        "throughput_tx_per_sec": 13572.7,
-        "ms_per_tx": 0.074
+        "runtime_seconds": 3.101,
+        "throughput_tx_per_sec": 8062.2,
+        "ms_per_tx": 0.124
       }
     },
     "tuned_thresholds": {
@@ -232,14 +232,14 @@
       },
       "tier_3_graph_topology": {
         "true_positives": 0,
-        "false_positives": 0,
-        "true_negatives": 24955,
+        "false_positives": 3,
+        "true_negatives": 24952,
         "false_negatives": 46,
         "precision": 0.0,
         "recall": 0.0,
         "f1_score": 0.0,
-        "specificity": 1.0,
-        "false_positive_rate": 0.0,
+        "specificity": 0.9999,
+        "false_positive_rate": 0.00012,
         "total_evaluated": 25001,
         "total_positives": 46,
         "total_negatives": 24955,
@@ -260,18 +260,18 @@
             "recall": 0.0
           }
         },
-        "runtime_seconds": 1.529
+        "runtime_seconds": 2.527
       },
       "hybrid_combined_suite": {
         "true_positives": 9,
-        "false_positives": 0,
-        "true_negatives": 24955,
+        "false_positives": 3,
+        "true_negatives": 24952,
         "false_negatives": 37,
-        "precision": 1.0,
+        "precision": 0.75,
         "recall": 0.1957,
-        "f1_score": 0.3273,
-        "specificity": 1.0,
-        "false_positive_rate": 0.0,
+        "f1_score": 0.3103,
+        "specificity": 0.9999,
+        "false_positive_rate": 0.00012,
         "total_evaluated": 25001,
         "total_positives": 46,
         "total_negatives": 24955,
@@ -299,13 +299,13 @@
     "sample_size": 50000,
     "total_positives": 90,
     "tier_1_structuring": {
-      "true_positives": 0,
+      "true_positives": 2,
       "false_positives": 0,
       "true_negatives": 49910,
-      "false_negatives": 90,
-      "precision": 0.0,
-      "recall": 0.0,
-      "f1_score": 0.0,
+      "false_negatives": 88,
+      "precision": 1.0,
+      "recall": 0.0222,
+      "f1_score": 0.0435,
       "specificity": 1.0,
       "false_positive_rate": 0.0,
       "total_evaluated": 50000,
@@ -314,8 +314,8 @@
       "per_typology_recall": {
         "structuring": {
           "total_in_ground_truth": 16,
-          "detected": 0,
-          "recall": 0.0
+          "detected": 2,
+          "recall": 0.125
         },
         "layering": {
           "total_in_ground_truth": 69,
@@ -328,7 +328,7 @@
           "recall": 0.0
         }
       },
-      "runtime_seconds": 0.002
+      "runtime_seconds": 0.007
     },
     "tier_2_behavioral_anomaly": {
       "true_positives": 2,
@@ -360,18 +360,18 @@
           "recall": 0.2
         }
       },
-      "runtime_seconds": 0.436
+      "runtime_seconds": 1.306
     },
     "tier_3_graph_topology": {
       "true_positives": 0,
-      "false_positives": 5,
-      "true_negatives": 49905,
+      "false_positives": 14,
+      "true_negatives": 49896,
       "false_negatives": 90,
       "precision": 0.0,
       "recall": 0.0,
       "f1_score": 0.0,
-      "specificity": 0.9999,
-      "false_positive_rate": 0.0001,
+      "specificity": 0.9997,
+      "false_positive_rate": 0.000281,
       "total_evaluated": 50000,
       "total_positives": 90,
       "total_negatives": 49910,
@@ -392,26 +392,26 @@
           "recall": 0.0
         }
       },
-      "runtime_seconds": 1.648
+      "runtime_seconds": 2.993
     },
     "hybrid_combined_suite": {
-      "true_positives": 2,
-      "false_positives": 6,
-      "true_negatives": 49904,
-      "false_negatives": 88,
-      "precision": 0.25,
-      "recall": 0.0222,
-      "f1_score": 0.0408,
-      "specificity": 0.9999,
-      "false_positive_rate": 0.00012,
+      "true_positives": 4,
+      "false_positives": 15,
+      "true_negatives": 49895,
+      "false_negatives": 86,
+      "precision": 0.2105,
+      "recall": 0.0444,
+      "f1_score": 0.0734,
+      "specificity": 0.9997,
+      "false_positive_rate": 0.000301,
       "total_evaluated": 50000,
       "total_positives": 90,
       "total_negatives": 49910,
       "per_typology_recall": {
         "structuring": {
           "total_in_ground_truth": 16,
-          "detected": 0,
-          "recall": 0.0
+          "detected": 2,
+          "recall": 0.125
         },
         "layering": {
           "total_in_ground_truth": 69,
@@ -424,9 +424,9 @@
           "recall": 0.2
         }
       },
-      "runtime_seconds": 10.187,
-      "throughput_tx_per_sec": 4908.2,
-      "ms_per_tx": 0.204
+      "runtime_seconds": 21.729,
+      "throughput_tx_per_sec": 2301.1,
+      "ms_per_tx": 0.435
     }
   }
 }

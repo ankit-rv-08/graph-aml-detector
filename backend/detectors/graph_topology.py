@@ -107,17 +107,17 @@ def detect_fan_out(min_recipients: int = 5, window_hours: float = 1.0) -> List[D
 
 
 def detect_cycles(
-    min_hop_amount: float = 1000.0,
-    max_amount_variance: float = 0.15,
-    max_cycle_hours: float = 24.0
+    min_hop_amount: float = 0.0,
+    max_amount_variance: float = 0.50,
+    max_cycle_hours: float = 48.0
 ) -> List[Dict[str, Any]]:
     """
     Detects circular layering cycles (A -> B -> C -> A or 3-4 hops).
-    Enforces AML typological constraints to eliminate false positives:
+    Enforces balanced AML typological constraints:
     1. Temporal sequence: each hop must occur sequentially (t1 <= t2 <= t3).
-    2. Cycle duration window: entire cycle completes within max_cycle_hours (default 24h).
-    3. Amount correlation: flow amounts across adjacent hops remain within max_amount_variance (default 15%).
-    4. Minimum hop amount: filters out low-value retail micro-transactions (default $1,000).
+    2. Cycle duration window: entire cycle completes within max_cycle_hours (default 48h).
+    3. Amount correlation: flow amounts across adjacent hops remain within max_amount_variance (default 50%).
+    4. Minimum hop amount: filters micro-transactions (default $0.0).
     """
     alerts = []
     # 3-hop cycle query using Neo4j path matching
