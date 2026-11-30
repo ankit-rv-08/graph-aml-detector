@@ -43,11 +43,11 @@ class InvestigatorState(TypedDict):
 def get_robust_llm():
     """
     Constructs an LLM with LangChain native fallback:
-    Primary: Google Gemini (gemini-3.5-flash)
-    Fallback: OpenRouter Llama 3.3 70B Instruct (Free)
+    Primary: Google Gemini (gemini-1.5-flash)
+    Fallback: Google Gemini (gemini-1.5-pro) / OpenRouter Llama 3.3 70B Instruct (Free)
     """
     gemini_key = os.getenv("GEMINI_API_KEY")
-    gemini_model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+    gemini_model = os.getenv("GEMINI_MODEL", "gemini-1.5-flash")
     openrouter_key = os.getenv("OPENROUTER_API_KEY")
 
     primary_llm = ChatGoogleGenerativeAI(
@@ -58,10 +58,10 @@ def get_robust_llm():
     )
 
     fallbacks = []
-    # If primary is gemini-3.5-flash-lite, add gemini-3.5-flash as secondary or vice-versa
-    if gemini_model == "gemini-3.5-flash-lite":
+    # If primary is gemini-1.5-flash, add gemini-1.5-pro as secondary
+    if gemini_model == "gemini-1.5-flash":
         fallbacks.append(ChatGoogleGenerativeAI(
-            model="gemini-3.5-flash",
+            model="gemini-1.5-pro",
             temperature=0.1,
             google_api_key=gemini_key,
             max_retries=1
@@ -147,7 +147,7 @@ def context_gatherer(state: InvestigatorState) -> Dict[str, Any]:
 
     for p in profiles:
         lines.append(
-            f"- Entity: {p['name']} (ID: {p['id']}, Acct: {p['account_number']})\n"
+            f"- Entity: {p['name']} (ID: {p['id']}, Acct: {p['account_number']}, Email: {p['email']})\n"
             f"  - Account Onboarding Date: {p['account_created']}\n"
             f"  - Sent Activity: {p['lifetime_sent_count']} txs totaling ${p['lifetime_sent_volume']:,.2f}\n"
             f"  - Received Activity: {p['lifetime_received_count']} txs totaling ${p['lifetime_received_volume']:,.2f}"
@@ -155,9 +155,25 @@ def context_gatherer(state: InvestigatorState) -> Dict[str, Any]:
 
     context_str = "\n".join(lines)
 
+    # Collect known KYC entities from profiles and alert for deterministic redaction
+    known_pii: Dict[str, str] = {}
+    for p in profiles:
+        if p.get("name"):
+            known_pii[p["name"]] = "<PERSON>"
+        if p.get("account_number"):
+            known_pii[p["account_number"]] = "<ACCOUNT_NUMBER>"
+        if p.get("email"):
+            known_pii[p["email"]] = "<EMAIL_ADDRESS>"
+    if alert.get("user_name"):
+        known_pii[alert["user_name"]] = "<PERSON>"
+    if alert.get("account_number"):
+        known_pii[alert["account_number"]] = "<ACCOUNT_NUMBER>"
+    if alert.get("email"):
+        known_pii[alert["email"]] = "<EMAIL_ADDRESS>"
+
     # Apply Microsoft Presidio PII Masking to redact sensitive data before external LLM transmission
     try:
-        context_str = mask_pii(context_str)
+        context_str = mask_pii(context_str, known_pii=known_pii)
         logger.info("Presidio PII Masking applied: customer identities redacted with structured placeholders.")
     except Exception as exc:
         logger.warning("PII masking failed with exception: %s. Proceeding with unmasked context.", exc)

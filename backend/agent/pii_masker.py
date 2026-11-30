@@ -1,14 +1,20 @@
 """
-pii_masker.py: Microsoft Presidio PII Masking Pipeline for GraphAML
+pii_masker.py: Microsoft Presidio PII Masking Pipeline for GraphAML.
 
 Protects customer privacy by identifying and replacing personally identifiable
 information (PII) before graph context is transmitted to external LLM providers
 (Google Gemini, OpenRouter Llama).
+
+Implements a multi-layered defense-in-depth approach:
+1. Exact known KYC entity redaction (names, account numbers, emails).
+2. Presidio Analyzer & Anonymizer with spaCy NLP and pattern recognizers.
+3. Strict regex sanitization for accounts, phone numbers, and emails.
 """
 
 import logging
 import os
-from typing import List, Optional
+import re
+from typing import List, Optional, Dict
 
 logger = logging.getLogger("graphaml.pii_masker")
 
@@ -38,7 +44,6 @@ def _get_engines():
         from presidio_analyzer.nlp_engine import NlpEngineProvider
         from presidio_anonymizer import AnonymizerEngine
 
-        # Prefer loaded spaCy model (en_core_web_sm or en_core_web_lg)
         model_name = os.getenv("SPACY_MODEL", "en_core_web_sm")
         nlp_config = {
             "nlp_engine_name": "spacy",
@@ -48,13 +53,25 @@ def _get_engines():
         nlp_engine = provider.create_engine()
         analyzer = AnalyzerEngine(nlp_engine=nlp_engine)
 
-        # Custom Account Number Recognizer (e.g. RCSN... bank account strings)
+        # 1. Custom Account Number Recognizer (e.g. RCSN... bank account strings)
         account_pattern = Pattern(name="rcsn_account", regex=r"\bRCSN[0-9]{8,24}\b", score=0.95)
         account_recognizer = PatternRecognizer(
             supported_entity="ACCOUNT_NUMBER",
             patterns=[account_pattern]
         )
         analyzer.registry.add_recognizer(account_recognizer)
+
+        # 2. Robust Phone Number Recognizer (covers US, international, and hyphenated numbers)
+        phone_pattern = Pattern(
+            name="robust_phone",
+            regex=r"(\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}",
+            score=0.85
+        )
+        phone_recognizer = PatternRecognizer(
+            supported_entity="PHONE_NUMBER",
+            patterns=[phone_pattern]
+        )
+        analyzer.registry.add_recognizer(phone_recognizer)
 
         anonymizer = AnonymizerEngine()
 
@@ -68,7 +85,11 @@ def _get_engines():
         return None, None
 
 
-def mask_pii(text: str, entities: Optional[List[str]] = None) -> str:
+def mask_pii(
+    text: str,
+    entities: Optional[List[str]] = None,
+    known_pii: Optional[Dict[str, str]] = None
+) -> str:
     """
     Masks PII in the input text with clean, structured placeholders.
     e.g. "Allison Hill" -> "<PERSON>"
@@ -78,8 +99,18 @@ def mask_pii(text: str, entities: Optional[List[str]] = None) -> str:
     if not text or not isinstance(text, str):
         return text or ""
 
-    target_entities = entities or TARGET_ENTITIES
+    masked = text
 
+    # Layer 1: Redact known KYC entities explicitly
+    if known_pii:
+        # Sort by length descending to prevent partial replacements of longer names
+        for val, placeholder in sorted(known_pii.items(), key=lambda x: len(x[0]), reverse=True):
+            if val and len(val.strip()) > 1:
+                pattern = re.escape(val.strip())
+                masked = re.sub(pattern, placeholder, masked)
+
+    # Layer 2: Presidio NLP Engine
+    target_entities = entities or TARGET_ENTITIES
     analyzer, anonymizer = _get_engines()
 
     if analyzer is not None and anonymizer is not None:
@@ -87,34 +118,30 @@ def mask_pii(text: str, entities: Optional[List[str]] = None) -> str:
             from presidio_anonymizer.entities import OperatorConfig
 
             results = analyzer.analyze(
-                text=text,
+                text=masked,
                 entities=target_entities,
                 language="en"
             )
 
-            if not results:
-                return text
+            if results:
+                operators = {ent: OperatorConfig("replace", {"new_value": f"<{ent}>"}) for ent in target_entities}
+                operators["DEFAULT"] = OperatorConfig("replace", {"new_value": "<PII>"})
 
-            # Configure replace operators for all target entities
-            operators = {ent: OperatorConfig("replace", {"new_value": f"<{ent}>"}) for ent in target_entities}
-            operators["DEFAULT"] = OperatorConfig("replace", {"new_value": "<PII>"})
-
-            anonymized = anonymizer.anonymize(
-                text=text,
-                analyzer_results=results,
-                operators=operators
-            )
-            return anonymized.text
+                anonymized = anonymizer.anonymize(
+                    text=masked,
+                    analyzer_results=results,
+                    operators=operators
+                )
+                masked = anonymized.text
         except Exception as err:
-            logger.warning("Presidio anonymization failed: %s. Falling back to regex masking.", err)
+            logger.warning("Presidio anonymization failed: %s. Continuing with regex fallback.", err)
 
-    # Lightweight regex fallback if Presidio is unavailable
-    import re
-    masked = text
+    # Layer 3: Comprehensive regex safety net
     # Mask emails
     masked = re.sub(r"[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+", "<EMAIL_ADDRESS>", masked)
     # Mask RCSN accounts
     masked = re.sub(r"\bRCSN[0-9]{8,24}\b", "<ACCOUNT_NUMBER>", masked)
     # Mask phone numbers
     masked = re.sub(r"(\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}", "<PHONE_NUMBER>", masked)
+
     return masked
