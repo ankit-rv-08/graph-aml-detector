@@ -119,7 +119,7 @@ To prevent hyperparameter overfitting and ensure real out-of-sample validity, th
 ### AMLNet Holdout Performance (Split B - 25,001 Rows)
 
 - **Holdout Scale**: 25,001 transactions (24,955 normal, 46 labeled money laundering cases).
-- **Execution Throughput**: **8,062.2 transactions / second** (0.124 ms per transaction on a single machine).
+- **Execution Throughput**: **13,572.7 transactions / second** (0.074 ms per transaction on a single machine).
 
 #### 1. Calibrated Default Thresholds on Holdout
 *(Tier 1: $8k–$10k AUD, 48h, min 2 txns; Tier 2: $Z > 3.0, \ge \$10\text{k}$; Tier 3: Fan-out 5+ in 1h + Cycles $\le 48$h, $\le 55\%$ variance)*
@@ -162,7 +162,7 @@ To establish operational balance:
 3. **Flow amount correlation**: Adjacent hop amounts remain within $\pm 50\% - 55\%$ relative variance.
 4. **Minimum value threshold**: Disregards zero-value synthetic artifacts ($>\$0.0$).
 
-**Empirical Result**: Constrained cycle detection identified **3 distinct cycles (9 flagged transactions)**, reducing false positives from **454 to 9 (a 98% false positive reduction)** while actively maintaining cyclic pattern detection.
+**Empirical Result**: Constrained cycle detection identified **3 distinct cycles (9 flagged transactions)**, reducing false positives from **454 to 9 (a 98% false-positive reduction)**. However, all 9 flagged transactions in the real AMLNet data were non-laundering loops (0 true positive laundering cases caught on AMLNet), demonstrating that cycle detection on real regulatory transactional graphs is noisy and requires corroboration with other tiers.
 
 ---
 
@@ -280,9 +280,9 @@ cat benchmarks/results/benchmark_report.md
 2. **Sensitivity vs. Specificity Trade-offs in Graph Topology**:
    - Pure topological cycle detection flagged 454 false positives in retail transaction networks due to coincidental counterparty loops.
    - **Strict graph constraints eliminated all false positives, but also reduced recall. A production system requires a trade-off between sensitivity and specificity.**
-   - Relaxing constraints to 48 hours and 50%-55% flow variance restored cycle visibility (detecting 3 distinct cycles and 9 transactions) while still eliminating 445 false positives (a 98% false-positive reduction compared to unconstrained loops).
+   - On the AMLNet dataset, the Tier 3 cycle detector flagged 9 transactions with loosened constraints (48h window, 55% flow variance), but 0 were ground-truth laundering. This reveals that cycle detection on real regulatory data is highly noisy, and requires further domain-specific tuning.
 3. **Parametric Tuning on 50/50 Holdout**:
    - Lowering structuring bounds further to $6,000 on the Split A tuning set achieves **66.67% precision at 9.09% recall** (4 of 44 tuning cases). When evaluated out-of-sample on the Split B holdout set, it achieves **100.00% precision at 4.35% recall** (2 of 46 holdout cases captured).
    - Relaxing the statistical threshold from $Z = 3.0$ to $Z = 2.0$ improves holdout recall to **15.22% at 100.00% precision** (7 of 46 holdout cases captured).
    - The multi-tier hybrid ensemble combining both tuned rules, anomaly, and graph traversal on the Split B holdout achieves **75.00% precision at 19.57% recall** (9 of 46 holdout cases captured, F1: 0.3103).
-4. **Single-Machine Throughput**: GraphAML achieves **8,062.2 transactions / second** (0.124 ms per transaction) single-threaded memory throughput on the 25k holdout partition. In production enterprise deployments with billions of daily transactions, graph traversals require distributed graph compute clusters (e.g., Neo4j Fabric or Apache Spark GraphX).
+4. **Single-Machine Throughput**: GraphAML achieves **13,572.7 transactions / second** (0.074 ms per transaction) single-threaded memory throughput on the 25k holdout partition. In production enterprise deployments with billions of daily transactions, graph traversals require distributed graph compute clusters (e.g., Neo4j Fabric or Apache Spark GraphX).
