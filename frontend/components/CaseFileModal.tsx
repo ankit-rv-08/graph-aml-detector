@@ -137,6 +137,66 @@ export default function CaseFileModal({ isOpen, onClose, alertId }: CaseFileModa
     return ids;
   }, [currentAlert, investigation]);
 
+  // Filter graphData to ONLY include flagged nodes and their 1-2 hop neighbors
+  const filteredGraphData = useMemo(() => {
+    if (!graphData) return null;
+    if (flaggedNodeIds.size === 0) return graphData;
+
+    // 1. Identify 1-hop connected neighbors
+    const hop1NodeIds = new Set<string>(flaggedNodeIds);
+    (graphData.links || []).forEach((link: any) => {
+      const sId = typeof link.source === 'object' ? link.source.id : link.source;
+      const tId = typeof link.target === 'object' ? link.target.id : link.target;
+      if (flaggedNodeIds.has(sId)) hop1NodeIds.add(tId);
+      if (flaggedNodeIds.has(tId)) hop1NodeIds.add(sId);
+    });
+
+    // 2. Identify 2-hop connected neighbors
+    const relevantNodeIds = new Set<string>(hop1NodeIds);
+    (graphData.links || []).forEach((link: any) => {
+      const sId = typeof link.source === 'object' ? link.source.id : link.source;
+      const tId = typeof link.target === 'object' ? link.target.id : link.target;
+      if (hop1NodeIds.has(sId)) relevantNodeIds.add(tId);
+      if (hop1NodeIds.has(tId)) relevantNodeIds.add(sId);
+    });
+
+    // 3. Filter links where both ends belong to the 1-2 hop subgraph
+    const relevantLinks = (graphData.links || []).filter((link: any) => {
+      const sId = typeof link.source === 'object' ? link.source.id : link.source;
+      const tId = typeof link.target === 'object' ? link.target.id : link.target;
+      return relevantNodeIds.has(sId) && relevantNodeIds.has(tId);
+    });
+
+    // 4. Filter nodes to only those present in relevantNodeIds
+    const existingNodeIds = new Set<string>();
+    const relevantNodes = (graphData.nodes || [])
+      .filter((node: any) => {
+        if (relevantNodeIds.has(node.id)) {
+          existingNodeIds.add(node.id);
+          return true;
+        }
+        return false;
+      })
+      .map((node: any) => ({ ...node }));
+
+    // Add any flagged nodes that might be missing from graphData.nodes
+    flaggedNodeIds.forEach((fId) => {
+      if (!existingNodeIds.has(fId)) {
+        relevantNodes.push({
+          id: fId,
+          name: fId,
+          risk_score: 95
+        });
+        existingNodeIds.add(fId);
+      }
+    });
+
+    return {
+      nodes: relevantNodes,
+      links: relevantLinks.map((l: any) => ({ ...l }))
+    };
+  }, [graphData, flaggedNodeIds]);
+
   if (!isOpen || !alertId) return null;
 
   const alert = currentAlert || investigation?.alert;
@@ -346,11 +406,11 @@ export default function CaseFileModal({ isOpen, onClose, alertId }: CaseFileModa
               <div className="flex items-center gap-3 text-[11px] text-slate-500">
                 <span className="flex items-center gap-1">
                   <span className="w-2 h-2 rounded-full bg-[#FF7A59]"></span>
-                  <span>Flagged Case Nodes</span>
+                  <span>Flagged Nodes ({flaggedNodeIds.size})</span>
                 </span>
                 <span className="flex items-center gap-1">
                   <span className="w-2 h-2 rounded-full bg-[#0F5132]"></span>
-                  <span>Counterparties</span>
+                  <span>1-Hop Counterparties ({Math.max(0, (filteredGraphData?.nodes?.length || 0) - flaggedNodeIds.size)})</span>
                 </span>
               </div>
             </div>
@@ -362,9 +422,9 @@ export default function CaseFileModal({ isOpen, onClose, alertId }: CaseFileModa
                   <div className="w-8 h-8 rounded-full border-2 border-[#0F5132] border-t-transparent animate-spin" />
                   <p className="text-xs font-semibold text-slate-700">Loading Network Graph...</p>
                 </div>
-              ) : graphData ? (
+              ) : filteredGraphData && filteredGraphData.nodes.length > 0 ? (
                 <ForceGraph2D
-                  graphData={graphData as any}
+                  graphData={filteredGraphData as any}
                   backgroundColor="#F9F9F8"
                   nodeId="id"
                   nodeCanvasObject={(node: any, ctx: CanvasRenderingContext2D, globalScale: number) => {
@@ -456,7 +516,13 @@ export default function CaseFileModal({ isOpen, onClose, alertId }: CaseFileModa
                   onNodeHover={(node) => setHoveredNode(node)}
                   cooldownTicks={100}
                 />
-              ) : null}
+              ) : (
+                <div className="h-full flex flex-col justify-center items-center gap-2 text-slate-400 p-6 text-center">
+                  <Network className="w-8 h-8 text-slate-300" />
+                  <p className="text-xs font-semibold text-slate-600">No Subgraph Available</p>
+                  <p className="text-[11px] text-slate-400">No direct counterparties were located in the current neighborhood window.</p>
+                </div>
+              )}
             </div>
           </div>
         </div>
