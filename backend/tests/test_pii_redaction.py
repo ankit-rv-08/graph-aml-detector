@@ -58,27 +58,34 @@ class TestPIIRedaction:
         """
         End-to-End Test: Proves that the exact message payload sent to the LLM
         (Google Gemini / OpenRouter) by the LangGraph SAR investigator contains
-        zero unmasked customer names or account numbers.
+        zero unmasked customer names, account numbers, emails, or phone numbers.
+        Feeds real KYC values ("Allison Hill", "RCSN00133890838637") and asserts
+        their absolute absence from the captured LLM prompt.
         """
-        raw_customer_name = "Marcus Vance"
-        raw_account_number = "RCSN9928172635412"
-        raw_email = "mvance@securefinancial.org"
+        raw_first_name = "Allison"
+        raw_last_name = "Hill"
+        raw_full_name = f"{raw_first_name} {raw_last_name}"
+        raw_account_number = "RCSN00133890838637"
+        raw_email = "allison.hill@enterprisebank.com"
+        raw_phone = "+1-555-019-2834"
 
         # Mock alert containing raw KYC data
         mock_alert = {
             "alert_type": "STRUCTURING",
             "risk_level": "HIGH",
-            "user_id": "USR_9999",
-            "user_name": raw_customer_name,
+            "user_id": "USR_0001",
+            "user_name": raw_full_name,
             "account_number": raw_account_number,
+            "email": raw_email,
+            "phone": raw_phone,
             "amount": 9500.0,
-            "evidence": f"Subject {raw_customer_name} deposited funds to account {raw_account_number}."
+            "evidence": f"Subject {raw_full_name} ({raw_phone}) deposited funds to account {raw_account_number}."
         }
 
         # Step 1: Run through context_gatherer (with mock DB returning raw profiles)
         mock_profile = {
-            "id": "USR_9999",
-            "name": raw_customer_name,
+            "id": "USR_0001",
+            "name": raw_full_name,
             "email": raw_email,
             "account_number": raw_account_number,
             "created_at": "2024-01-15T09:00:00",
@@ -130,15 +137,21 @@ class TestPIIRedaction:
         print(combined_payload)
         print("-----------------------------------")
 
-        # Absolute Proof Assertions
-        assert raw_customer_name not in combined_payload, (
-            f"SECURITY VIOLATION: Customer name '{raw_customer_name}' leaked into LLM prompt payload!"
+        # Absolute Proof Assertions: raw PII strings must NEVER appear
+        assert raw_first_name not in combined_payload, (
+            f"SECURITY VIOLATION: First name '{raw_first_name}' leaked into LLM prompt payload!"
+        )
+        assert raw_last_name not in combined_payload, (
+            f"SECURITY VIOLATION: Last name '{raw_last_name}' leaked into LLM prompt payload!"
         )
         assert raw_account_number not in combined_payload, (
             f"SECURITY VIOLATION: Account number '{raw_account_number}' leaked into LLM prompt payload!"
         )
         assert raw_email not in combined_payload, (
             f"SECURITY VIOLATION: Customer email '{raw_email}' leaked into LLM prompt payload!"
+        )
+        assert "555-019-2834" not in combined_payload, (
+            f"SECURITY VIOLATION: Customer phone '{raw_phone}' leaked into LLM prompt payload!"
         )
 
         # Confirm safe placeholders exist

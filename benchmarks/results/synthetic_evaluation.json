@@ -38,10 +38,10 @@
       "id": "INJECTED_PATTERN_04",
       "typology": "Circular Layering Ring",
       "entity": "USR_0013 -> USR_0011 -> USR_0012 -> USR_0013",
-      "pattern_mechanic": "3-hop circular flow routing $147,700 across accounts to obscure beneficial ownership",
+      "pattern_mechanic": "3-hop circular flow routing $50k -> $49.2k -> $48.5k across 8 hours with <3% variance",
       "target_detector": "Tier 3: Graph Topology (Cycle Traversal)",
       "detected": true,
-      "detection_evidence": "Circular flow detected (USR_0013 -> USR_0011 -> USR_0012 -> USR_0013)."
+      "detection_evidence": "Circular flow detected within 24h with progressive timestamps and flow amount correlation."
     }
   ],
   "metrics": {

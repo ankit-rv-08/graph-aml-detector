@@ -106,11 +106,18 @@ def detect_fan_out(min_recipients: int = 5, window_hours: float = 1.0) -> List[D
     return alerts
 
 
-def detect_cycles(min_hop_amount: float = 10000.0) -> List[Dict[str, Any]]:
+def detect_cycles(
+    min_hop_amount: float = 1000.0,
+    max_amount_variance: float = 0.15,
+    max_cycle_hours: float = 24.0
+) -> List[Dict[str, Any]]:
     """
     Detects circular layering cycles (A -> B -> C -> A or 3-4 hops).
-    Filters for high-value AML laundering flows (hop amount >= min_hop_amount)
-    to ignore organic low-value retail cycles.
+    Enforces AML typological constraints to eliminate false positives:
+    1. Temporal sequence: each hop must occur sequentially (t1 <= t2 <= t3).
+    2. Cycle duration window: entire cycle completes within max_cycle_hours (default 24h).
+    3. Amount correlation: flow amounts across adjacent hops remain within max_amount_variance (default 15%).
+    4. Minimum hop amount: filters out low-value retail micro-transactions (default $1,000).
     """
     alerts = []
     # 3-hop cycle query using Neo4j path matching
@@ -125,9 +132,9 @@ def detect_cycles(min_hop_amount: float = 10000.0) -> List[Dict[str, Any]]:
     RETURN a.id AS a_id, a.name AS a_name,
            b.id AS b_id, b.name AS b_name,
            c.id AS c_id, c.name AS c_name,
-           t1.id AS t1_id, t1.amount AS t1_amt,
-           t2.id AS t2_id, t2.amount AS t2_amt,
-           t3.id AS t3_id, t3.amount AS t3_amt
+           t1.id AS t1_id, t1.amount AS t1_amt, t1.timestamp AS t1_time,
+           t2.id AS t2_id, t2.amount AS t2_amt, t2.timestamp AS t2_time,
+           t3.id AS t3_id, t3.amount AS t3_amt, t3.timestamp AS t3_time
     """
 
     # 4-hop cycle query
@@ -145,13 +152,17 @@ def detect_cycles(min_hop_amount: float = 10000.0) -> List[Dict[str, Any]]:
            b.id AS b_id, b.name AS b_name,
            c.id AS c_id, c.name AS c_name,
            d.id AS d_id, d.name AS d_name,
-           t1.id AS t1_id, t1.amount AS t1_amt,
-           t2.id AS t2_id, t2.amount AS t2_amt,
-           t3.id AS t3_id, t3.amount AS t3_amt,
-           t4.id AS t4_id, t4.amount AS t4_amt
+           t1.id AS t1_id, t1.amount AS t1_amt, t1.timestamp AS t1_time,
+           t2.id AS t2_id, t2.amount AS t2_amt, t2.timestamp AS t2_time,
+           t3.id AS t3_id, t3.amount AS t3_amt, t3.timestamp AS t3_time,
+           t4.id AS t4_id, t4.amount AS t4_amt, t4.timestamp AS t4_time
     """
 
     seen_cycle_fingerprints: Set[str] = set()
+    window_seconds = max_cycle_hours * 3600.0
+
+    def parse_iso(ts_str: str) -> datetime:
+        return datetime.fromisoformat(ts_str.replace("Z", "+00:00"))
 
     with get_session() as session:
         # Run 3-hop query
@@ -161,21 +172,42 @@ def detect_cycles(min_hop_amount: float = 10000.0) -> List[Dict[str, Any]]:
             fingerprint = "-".join(sorted(users))
             if fingerprint in seen_cycle_fingerprints:
                 continue
-            seen_cycle_fingerprints.add(fingerprint)
 
+            try:
+                dt1 = parse_iso(r["t1_time"])
+                dt2 = parse_iso(r["t2_time"])
+                dt3 = parse_iso(r["t3_time"])
+            except Exception:
+                continue
+
+            # Temporal sequence check: t1 <= t2 <= t3
+            if not (dt1 <= dt2 <= dt3):
+                continue
+
+            # Cycle completion duration: within max_cycle_hours
+            if (dt3 - dt1).total_seconds() > window_seconds:
+                continue
+
+            amts = [float(r["t1_amt"]), float(r["t2_amt"]), float(r["t3_amt"])]
+            max_amt, min_amt = max(amts), min(amts)
+            # Amount correlation: relative variance within max_amount_variance
+            if (max_amt - min_amt) / max_amt > max_amount_variance:
+                continue
+
+            seen_cycle_fingerprints.add(fingerprint)
             cycle_trail = [
-                {"from": r["a_id"], "to": r["b_id"], "tx": r["t1_id"], "amount": float(r["t1_amt"])},
-                {"from": r["b_id"], "to": r["c_id"], "tx": r["t2_id"], "amount": float(r["t2_amt"])},
-                {"from": r["c_id"], "to": r["a_id"], "tx": r["t3_id"], "amount": float(r["t3_amt"])},
+                {"from": r["a_id"], "to": r["b_id"], "tx": r["t1_id"], "amount": amts[0], "time": r["t1_time"]},
+                {"from": r["b_id"], "to": r["c_id"], "tx": r["t2_id"], "amount": amts[1], "time": r["t2_time"]},
+                {"from": r["c_id"], "to": r["a_id"], "tx": r["t3_id"], "amount": amts[2], "time": r["t3_time"]},
             ]
             alerts.append({
                 "alert_type": "CYCLE",
                 "hops": 3,
                 "users": users,
                 "user_names": [r["a_name"], r["b_name"], r["c_name"]],
-                "evidence": f"Circular flow detected ({r['a_id']} -> {r['b_id']} -> {r['c_id']} -> {r['a_id']})",
+                "evidence": f"Circular flow detected ({r['a_id']} -> {r['b_id']} -> {r['c_id']} -> {r['a_id']}) within {max_cycle_hours:.0f}h",
                 "trail": cycle_trail,
-                "total_flow_amount": round(sum(hop["amount"] for hop in cycle_trail), 2)
+                "total_flow_amount": round(sum(amts), 2)
             })
 
         # Run 4-hop query
@@ -185,22 +217,44 @@ def detect_cycles(min_hop_amount: float = 10000.0) -> List[Dict[str, Any]]:
             fingerprint = "-".join(sorted(users))
             if fingerprint in seen_cycle_fingerprints:
                 continue
-            seen_cycle_fingerprints.add(fingerprint)
 
+            try:
+                dt1 = parse_iso(r["t1_time"])
+                dt2 = parse_iso(r["t2_time"])
+                dt3 = parse_iso(r["t3_time"])
+                dt4 = parse_iso(r["t4_time"])
+            except Exception:
+                continue
+
+            # Temporal sequence check: t1 <= t2 <= t3 <= t4
+            if not (dt1 <= dt2 <= dt3 <= dt4):
+                continue
+
+            # Cycle completion duration
+            if (dt4 - dt1).total_seconds() > window_seconds:
+                continue
+
+            amts = [float(r["t1_amt"]), float(r["t2_amt"]), float(r["t3_amt"]), float(r["t4_amt"])]
+            max_amt, min_amt = max(amts), min(amts)
+            # Amount correlation
+            if (max_amt - min_amt) / max_amt > max_amount_variance:
+                continue
+
+            seen_cycle_fingerprints.add(fingerprint)
             cycle_trail = [
-                {"from": r["a_id"], "to": r["b_id"], "tx": r["t1_id"], "amount": float(r["t1_amt"])},
-                {"from": r["b_id"], "to": r["c_id"], "tx": r["t2_id"], "amount": float(r["t2_amt"])},
-                {"from": r["c_id"], "to": r["d_id"], "tx": r["t3_id"], "amount": float(r["t3_amt"])},
-                {"from": r["d_id"], "to": r["a_id"], "tx": r["t4_id"], "amount": float(r["t4_amt"])},
+                {"from": r["a_id"], "to": r["b_id"], "tx": r["t1_id"], "amount": amts[0], "time": r["t1_time"]},
+                {"from": r["b_id"], "to": r["c_id"], "tx": r["t2_id"], "amount": amts[1], "time": r["t2_time"]},
+                {"from": r["c_id"], "to": r["d_id"], "tx": r["t3_id"], "amount": amts[2], "time": r["t3_time"]},
+                {"from": r["d_id"], "to": r["a_id"], "tx": r["t4_id"], "amount": amts[3], "time": r["t4_time"]},
             ]
             alerts.append({
                 "alert_type": "CYCLE",
                 "hops": 4,
                 "users": users,
                 "user_names": [r["a_name"], r["b_name"], r["c_name"], r["d_name"]],
-                "evidence": f"4-hop circular flow detected ({r['a_id']} -> {r['b_id']} -> {r['c_id']} -> {r['d_id']} -> {r['a_id']})",
+                "evidence": f"4-hop circular flow detected ({r['a_id']} -> {r['b_id']} -> {r['c_id']} -> {r['d_id']} -> {r['a_id']}) within {max_cycle_hours:.0f}h",
                 "trail": cycle_trail,
-                "total_flow_amount": round(sum(hop["amount"] for hop in cycle_trail), 2)
+                "total_flow_amount": round(sum(amts), 2)
             })
 
     return alerts
