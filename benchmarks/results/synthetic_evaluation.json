@@ -1,0 +1,55 @@
+{
+  "evaluation_type": "Detection of Injected Synthetic Patterns",
+  "description": "Deterministic validation against known injected typologies in backend/seed_data.py",
+  "database_scale": {
+    "total_users": 100,
+    "total_transactions": 526,
+    "total_injected_rings": 4
+  },
+  "injected_patterns": [
+    {
+      "id": "INJECTED_PATTERN_01",
+      "typology": "Structuring / Smurfing",
+      "entity": "Allison Hill (USR_0001)",
+      "pattern_mechanic": "4 smurfing transactions between $9,000 and $9,999 within 48 hours totaling $38,000",
+      "target_detector": "Tier 1: Rule-Based Structuring",
+      "detected": true,
+      "detection_evidence": "User Allison Hill (USR_0001) performed 4 transactions between $9,000 and $9,999 totaling $38,000.00 within a 48-hour window."
+    },
+    {
+      "id": "INJECTED_PATTERN_02",
+      "typology": "Behavioral Volume Spike",
+      "entity": "Bobby Williams MD (USR_0036)",
+      "pattern_mechanic": "Spike transaction of $25,000 against a historical mean of $1,710.25 (Z = 3.75)",
+      "target_detector": "Tier 2: Statistical Anomaly (Z-Score)",
+      "detected": true,
+      "detection_evidence": "Transaction TX_BEHAVE_SPIKE_01 of $25,000.00 is 3.7 standard deviations above user's historical mean of $1,710.25."
+    },
+    {
+      "id": "INJECTED_PATTERN_03",
+      "typology": "Mule Network Fan-Out",
+      "entity": "Curtis Johnson (USR_0021)",
+      "pattern_mechanic": "$40,000 dispersed to 8 distinct mule recipients in under 1 hour ($5,000 each)",
+      "target_detector": "Tier 3: Graph Topology (Fan-Out)",
+      "detected": true,
+      "detection_evidence": "Sent funds to 8 unique recipients in under 1 hour(s)."
+    },
+    {
+      "id": "INJECTED_PATTERN_04",
+      "typology": "Circular Layering Ring",
+      "entity": "USR_0013 -> USR_0011 -> USR_0012 -> USR_0013",
+      "pattern_mechanic": "3-hop circular flow routing $147,700 across accounts to obscure beneficial ownership",
+      "target_detector": "Tier 3: Graph Topology (Cycle Traversal)",
+      "detected": true,
+      "detection_evidence": "Circular flow detected (USR_0013 -> USR_0011 -> USR_0012 -> USR_0013)."
+    }
+  ],
+  "metrics": {
+    "total_injected_patterns": 4,
+    "detected_injected_patterns": 4,
+    "injected_pattern_recall": 1.0,
+    "unflagged_normal_users": 96,
+    "false_positives_on_synthetic": 0,
+    "injected_pattern_precision": 1.0
+  }
+}

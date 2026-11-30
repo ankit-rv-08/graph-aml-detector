@@ -70,4 +70,7 @@ graph-aml-detector/
 
 # Large Datasets
 data/*.csv
+backend/data/*.csv
+*.csv
 !data/.gitkeep
+!backend/data/.gitkeep
