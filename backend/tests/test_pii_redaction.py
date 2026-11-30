@@ -47,6 +47,27 @@ class TestPIIRedaction:
         assert "<ACCOUNT_NUMBER>" in masked, "Missing <ACCOUNT_NUMBER> replacement token!"
         assert "<EMAIL_ADDRESS>" in masked, "Missing <EMAIL_ADDRESS> replacement token!"
 
+    def test_mask_pii_prevents_double_masking(self):
+        """
+        Verifies that text already containing bracketed placeholders (e.g. <PERSON>)
+        is not re-masked or corrupted into <<PERSON>> upon repeated passes.
+        """
+        pre_masked_text = (
+            "Case Subject: <PERSON> (ID: USR_0012)\n"
+            "Target Account: <ACCOUNT_NUMBER>\n"
+            "Counterparty: John Doe with account RCSN882716354890"
+        )
+
+        re_masked = mask_pii(pre_masked_text)
+
+        # Assert no nested brackets exist
+        assert "<<" not in re_masked, "Double-masking detected: Found '<<' in output!"
+        assert ">>" not in re_masked, "Double-masking detected: Found '>>' in output!"
+        assert "<PERSON>" in re_masked
+        assert "<ACCOUNT_NUMBER>" in re_masked
+        assert "John" not in re_masked, "Unredacted name 'John' found!"
+        assert "RCSN882716354890" not in re_masked, "Unredacted account number found!"
+
     def test_pipeline_llm_payload_never_receives_pii(self):
         """
         End-to-End Test: Proves that the exact message payload sent to the LLM

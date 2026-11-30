@@ -7,8 +7,8 @@ information (PII) before graph context is transmitted to external LLM providers
 
 Implements a multi-layered defense-in-depth approach:
 1. Exact known KYC entity redaction (names, account numbers, emails).
-2. Presidio Analyzer & Anonymizer with spaCy NLP and pattern recognizers.
-3. Strict regex sanitization for accounts, phone numbers, and emails.
+2. Presidio Analyzer & Anonymizer with spaCy NLP, pattern recognizers, and placeholder protection.
+3. Regex safety net with bracket-preservation and anti-double-masking post-processing.
 """
 
 import logging
@@ -26,6 +26,14 @@ TARGET_ENTITIES: List[str] = [
     "CREDIT_CARD",
     "US_SSN",
     "ACCOUNT_NUMBER"
+]
+
+# Standard allowed placeholder tokens to prevent double-masking
+KNOWN_PLACEHOLDERS = [
+    "<PERSON>", "<ACCOUNT_NUMBER>", "<EMAIL_ADDRESS>",
+    "<PHONE_NUMBER>", "<CREDIT_CARD>", "<US_SSN>", "<PII>",
+    "PERSON", "ACCOUNT_NUMBER", "EMAIL_ADDRESS",
+    "PHONE_NUMBER", "CREDIT_CARD", "US_SSN", "PII"
 ]
 
 _ANALYZER_INSTANCE = None
@@ -95,6 +103,8 @@ def mask_pii(
     e.g. "Allison Hill" -> "<PERSON>"
          "ankith8804@gmail.com" -> "<EMAIL_ADDRESS>"
          "RCSN00133890838637" -> "<ACCOUNT_NUMBER>"
+         
+    Protects existing <[A-Z_]+> placeholders from being double-masked.
     """
     if not text or not isinstance(text, str):
         return text or ""
@@ -103,13 +113,12 @@ def mask_pii(
 
     # Layer 1: Redact known KYC entities explicitly
     if known_pii:
-        # Sort by length descending to prevent partial replacements of longer names
         for val, placeholder in sorted(known_pii.items(), key=lambda x: len(x[0]), reverse=True):
             if val and len(val.strip()) > 1:
                 pattern = re.escape(val.strip())
                 masked = re.sub(pattern, placeholder, masked)
 
-    # Layer 2: Presidio NLP Engine
+    # Layer 2: Presidio NLP Engine with placeholder protection and allow_list
     target_entities = entities or TARGET_ENTITIES
     analyzer, anonymizer = _get_engines()
 
@@ -117,11 +126,29 @@ def mask_pii(
         try:
             from presidio_anonymizer.entities import OperatorConfig
 
+            # Identify spans of existing placeholders like <PERSON>, <ACCOUNT_NUMBER>
+            existing_spans = [
+                (m.start(), m.end()) for m in re.finditer(r"<[A-Z_]+>", masked)
+            ]
+
             results = analyzer.analyze(
                 text=masked,
                 entities=target_entities,
-                language="en"
+                language="en",
+                allow_list=KNOWN_PLACEHOLDERS
             )
+
+            # Filter out any detection results that overlap with existing placeholders
+            if results and existing_spans:
+                filtered_results = []
+                for res in results:
+                    overlaps = any(
+                        not (res.end <= p_start or res.start >= p_end)
+                        for p_start, p_end in existing_spans
+                    )
+                    if not overlaps:
+                        filtered_results.append(res)
+                results = filtered_results
 
             if results:
                 operators = {ent: OperatorConfig("replace", {"new_value": f"<{ent}>"}) for ent in target_entities}
@@ -136,12 +163,15 @@ def mask_pii(
         except Exception as err:
             logger.warning("Presidio anonymization failed: %s. Continuing with regex fallback.", err)
 
-    # Layer 3: Comprehensive regex safety net
+    # Layer 3: Comprehensive regex safety net (skips text already inside angle brackets)
     # Mask emails
-    masked = re.sub(r"[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+", "<EMAIL_ADDRESS>", masked)
+    masked = re.sub(r"(?<!<)[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+(?!>)", "<EMAIL_ADDRESS>", masked)
     # Mask RCSN accounts
-    masked = re.sub(r"\bRCSN[0-9]{8,24}\b", "<ACCOUNT_NUMBER>", masked)
+    masked = re.sub(r"(?<!<)\bRCSN[0-9]{8,24}\b(?!>)", "<ACCOUNT_NUMBER>", masked)
     # Mask phone numbers
-    masked = re.sub(r"(\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}", "<PHONE_NUMBER>", masked)
+    masked = re.sub(r"(?<!<)(\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}(?!>)", "<PHONE_NUMBER>", masked)
+
+    # Post-processing: Collapse any accidental double brackets (e.g. <<PERSON>> -> <PERSON>)
+    masked = re.sub(r"<+([A-Z_]+)>+", r"<\1>", masked)
 
     return masked

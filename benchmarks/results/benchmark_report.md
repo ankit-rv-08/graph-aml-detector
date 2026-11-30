@@ -1,6 +1,6 @@
 # GraphAML Empirical Benchmark Report & False-Positive Analysis
 
-Generated on: `2026-11-30T21:39:04.568982`
+Generated on: `2026-11-30T21:45:33.701139`
 Produced by: `benchmarks/evaluate_detectors.py`
 
 ---
@@ -21,10 +21,10 @@ This report establishes **rigorous, reproducible benchmarks** for GraphAML by ev
 
 | Detector Tier | Target Typology | Flagged Txns | True Positives (TP) | False Positives (FP) | Precision | Recall | F1 Score | Runtime |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Tier 1: Rules** | Structuring ($9k–$10k, 48h) | 0 | 0 | 0 | 0.0000 | 0.0000 | 0.0000 | 0.002s |
-| **Tier 2: Anomaly** | Behavioral Spike ($Z > 3.0$, >= $10k) | 3 | 2 | 1 | 0.6667 | 0.0222 | 0.0430 | 0.399s |
-| **Tier 3: Graph** | Fan-Out & Directed Cycles | 460 | 1 | 459 | 0.0022 | 0.0111 | 0.0036 | 2.971s |
-| **Combined Suite** | **Multi-Tier Hybrid Ensemble** | **463** | **3** | **460** | **0.0065** | **0.0333** | **0.0108** | **3.672s** |
+| **Tier 1: Rules** | Structuring ($9k–$10k, 48h) | 0 | 0 | 0 | 0.0000 | 0.0000 | 0.0000 | 0.009s |
+| **Tier 2: Anomaly** | Behavioral Spike ($Z > 3.0$, >= $10k) | 3 | 2 | 1 | 0.6667 | 0.0222 | 0.0430 | 0.75s |
+| **Tier 3: Graph** | Fan-Out & Directed Cycles | 460 | 1 | 459 | 0.0022 | 0.0111 | 0.0036 | 6.266s |
+| **Combined Suite** | **Multi-Tier Hybrid Ensemble** | **463** | **3** | **460** | **0.0065** | **0.0333** | **0.0108** | **7.716s** |
 
 ### Per-Typology Recall (Ground Truth Laundering Cases)
 
@@ -39,9 +39,9 @@ This report establishes **rigorous, reproducible benchmarks** for GraphAML by ev
   - *Mechanism*: Characterized by large lump-sum capital payments ($78k–$116k) into shell company accounts.
 
 ### Runtime and Throughput
-- **Total Ingestion & Evaluation Time**: `3.672 seconds`
-- **Throughput**: `13,616.6 transactions / second`
-- **Mean Processing Latency**: `0.073 ms / transaction`
+- **Total Ingestion & Evaluation Time**: `7.716 seconds`
+- **Throughput**: `6,480.0 transactions / second`
+- **Mean Processing Latency**: `0.154 ms / transaction`
 
 ---
 
