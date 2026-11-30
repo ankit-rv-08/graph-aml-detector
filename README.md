@@ -43,7 +43,7 @@ Modern financial institutions deploy multi-tiered defense pipelines rather than 
                       │     Agentic Investigation (LangGraph)  │
                       │   - 1-2 Hop Subgraph Context Extractor │
                       │   - Presidio PII Masking & Redaction   │
-                      │   - Gemini 1.5 Flash / OpenRouter SAR  │
+                      │   - Gemini 3.5 Flash / OpenRouter SAR  │
                       └──────────────────┬─────────────────────┘
                                          │
                                          ▼
@@ -78,7 +78,7 @@ Modern financial institutions deploy multi-tiered defense pipelines rather than 
 
 - **Backend:** Python 3.10+, FastAPI, Uvicorn, Neo4j Python Driver, LangChain, LangGraph, Pandas, SciPy, Microsoft Presidio, spaCy
 - **Database:** Neo4j AuraDB (Cloud Free Tier) / Neo4j Community Docker
-- **AI / LLM:** Google Gemini API (`gemini-1.5-flash` primary, `gemini-1.5-pro` secondary) with OpenRouter Llama 3.3 70B Instruct fallback
+- **AI / LLM:** Google Gemini API (`gemini-3.5-flash`). Primary LLM: Gemini 3.5 Flash. Fallback: OpenRouter Llama 3.3 70B Instruct (Free).
 - **Privacy & Security:** Microsoft Presidio Analyzer & Anonymizer (Multi-layer PII Redaction before LLM inference)
 - **Benchmarking:** Evaluated on a 50,000-row sample of the AMLNet benchmark (AUSTRAC-compliant multi-agent framework; Zenodo record [16736515](https://zenodo.org/records/16736515)) and evaluated separately on planted synthetic typologies.
 - **Frontend:** Next.js (App Router), Tailwind CSS, Lucide Icons, `react-force-graph-2d`

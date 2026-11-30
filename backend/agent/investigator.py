@@ -43,11 +43,11 @@ class InvestigatorState(TypedDict):
 def get_robust_llm():
     """
     Constructs an LLM with LangChain native fallback:
-    Primary: Google Gemini (gemini-1.5-flash)
-    Fallback: Google Gemini (gemini-1.5-pro) / OpenRouter Llama 3.3 70B Instruct (Free)
+    Primary LLM: Gemini 3.5 Flash (gemini-3.5-flash)
+    Fallback: OpenRouter Llama 3.3 70B Instruct (Free)
     """
     gemini_key = os.getenv("GEMINI_API_KEY")
-    gemini_model = os.getenv("GEMINI_MODEL", "gemini-1.5-flash")
+    gemini_model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
     openrouter_key = os.getenv("OPENROUTER_API_KEY")
 
     primary_llm = ChatGoogleGenerativeAI(
@@ -58,15 +58,6 @@ def get_robust_llm():
     )
 
     fallbacks = []
-    # If primary is gemini-1.5-flash, add gemini-1.5-pro as secondary
-    if gemini_model == "gemini-1.5-flash":
-        fallbacks.append(ChatGoogleGenerativeAI(
-            model="gemini-1.5-pro",
-            temperature=0.1,
-            google_api_key=gemini_key,
-            max_retries=1
-        ))
-
     if openrouter_key and openrouter_key != "your-openrouter-api-key":
         fallback_llm = ChatOpenAI(
             model="meta-llama/llama-3.3-70b-instruct:free",
