@@ -30,14 +30,14 @@ This report establishes **rigorous, reproducible benchmarks** for GraphAML by ev
 | **Combined Default** | **Multi-Tier Hybrid Ensemble** | **7** | **4** | **3** | **0.5714** | **0.0870** | **[3.43%, 20.32%]** | **0.1509** | **4.382s** |
 
 ### Tuned Parameters on Holdout (Programmatic Max-F1 on Split A)
-*Selected on Split A: Structuring >= $6,000 (min 2 txns, 72h); Anomaly Z > 1.5*
+*Selected on Split A: Structuring >= $6,000 (min 2 txns, 72h); Anomaly Z > 1.5 (Tier 3 cycle thresholds were not tuned on Split A; only Tier 1 and Tier 2 thresholds were tuned)*
 
-| Detector Configuration | Flagged Txns | True Positives (TP) | False Positives (FP) | Precision | Recall | Recall 95% Wilson CI | F1 Score |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Tier 1 (Tuned Structuring)** | 2 | 2 | 0 | 1.0000 | 0.0435 | [1.20%, 14.53%] | 0.0833 |
-| **Tier 2 (Tuned Anomaly)** | 10 | 9 | 1 | 0.9000 | 0.1957 | [10.65%, 33.17%] | 0.3214 |
-| **Tier 3 (Graph Topology)** | 3 | 0 | 3 | 0.0000 | 0.0000 | [0.00%, 7.71%] | 0.0000 |
-| **Combined Tuned Suite** | **15** | **11** | **4** | **0.7333** | **0.2391** | **[13.91%, 37.94%]** | **0.3607** |
+| Detector Configuration | Flagged Txns | True Positives (TP) | False Positives (FP) | Precision | Precision 95% Wilson CI | Recall | Recall 95% Wilson CI | F1 Score |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Tier 1 (Tuned Structuring)** | 2 | 2 | 0 | 1.0000 | [34.24%, 100.00%] | 0.0435 | [1.20%, 14.53%] | 0.0833 |
+| **Tier 2 (Tuned Anomaly)** | 10 | 9 | 1 | 0.9000 | [59.58%, 98.21%] | 0.1957 | [10.65%, 33.17%] | 0.3214 |
+| **Tier 3 (Graph Topology)** | 3 | 0 | 3 | 0.0000 | [0.00%, 56.15%] | 0.0000 | [0.00%, 7.71%] | 0.0000 |
+| **Combined Tuned Suite** | **15** | **11** | **4** | **0.7333** | **[48.05%, 89.10%]** | **0.2391** | **[13.91%, 37.94%]** | **0.3607** |
 
 ---
 
@@ -69,6 +69,5 @@ By matching the production constraints in `backend/detectors/graph_topology.py`:
 
 - **Tiers Included**: Tier 1 (Structuring Rules) + Tier 2 (Behavioral Z-Score Anomaly) + Tier 3 (Graph Fan-Out & Constrained Cycles)
 - **Full Pipeline Runtime**: `9.989 seconds`
-- **Throughput**: `5,005.5 transactions / second`
-- **Mean Latency**: `0.2 ms / transaction`
+- **Throughput**: Full pipeline throughput: `5,005.5 tx/s` (`0.2 ms / transaction`). Split B production default throughput: `5,705.4 tx/s` (`4.382s`, `0.175 ms / transaction`).
 - **Full Precision**: `0.2500` | **Full Recall**: `0.0444` (95% Wilson CI: [1.74%, 10.88%]) | **Full F1**: `0.0755`

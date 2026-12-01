@@ -105,11 +105,13 @@ PYTHONPATH=backend backend/venv/bin/pytest -v backend/tests/
 
 ## 📊 Benchmarks & Evaluation
 
+Benchmarks were run on Apple Silicon (MacBook).
+
 All metrics reported below are **empirically measured and reproducible** via `backend/venv/bin/python benchmarks/evaluate_detectors.py`. Full metric JSON files and parametric sweeps are saved in [benchmarks/results/amlnet_benchmark_metrics.json](file:///Users/ankith/Projects/GraphAML/benchmarks/results/amlnet_benchmark_metrics.json) and [benchmarks/results/threshold_sweep.json](file:///Users/ankith/Projects/GraphAML/benchmarks/results/threshold_sweep.json).
 
 ### Evaluation Methodology: 50/50 Stratified Holdout Split
 To prevent hyperparameter overfitting and ensure real out-of-sample validity, the 50,000-row AMLNet dataset (Zenodo Record [16736515](https://zenodo.org/records/16736515)) was partitioned into two stratified 50% partitions (random seed 42):
-- **Split A (Tune Set - 24,999 transactions, 44 true positives)**: Used strictly for parametric sweeps ($Z$-score thresholds and structuring window bounds).
+- **Split A (Tune Set - 24,999 transactions, 44 true positives)**: Used strictly for parametric sweeps ($Z$-score thresholds and structuring window bounds). Tier 3 cycle thresholds were not tuned on Split A. Only Tier 1 and Tier 2 thresholds were tuned.
 - **Split B (Holdout Evaluation Set - 25,001 transactions, 46 true positives)**: Used strictly for out-of-sample evaluation.
 
 > **Methodological Standard:** Thresholds tuned on a 50% holdout, evaluated on the remaining 50%.
@@ -138,17 +140,21 @@ To prevent hyperparameter overfitting and ensure real out-of-sample validity, th
 #### 2. Tuned Parameters on Holdout (Programmatic Max-F1 on Split A)
 *(Selected algorithmically by max F1 on Split A: Structuring >= $6,000, 72h, min 2 txns; Anomaly $Z > 1.5, \ge \$10\text{k}$; Cycles $\le 48$h, $\le 50\%$)*
 
-| Detection Layer | Target Typology | Flagged Txns | True Positives (TP) | False Positives (FP) | Precision | Recall | Recall 95% Wilson CI | F1 Score |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Tier 1: Rules (Tuned)** | Structuring ($6k–$10k, 72h, min 2) | 2 | 2 | 0 | **100.00%** | **4.35%** | [1.20%, 14.53%] | **0.0833** |
-| **Tier 2: Anomaly (Tuned)** | Behavioral Spike ($Z > 1.5, \ge \$10\text{k}$) | 10 | 9 | 1 | **90.00%** | **19.57%** | [10.65%, 33.17%] | **0.3214** |
-| **Tier 3: Graph** | Fan-Out & Cycles ($\le 48$h, $\le 50\%$) | 3 | 0 | 3 | 0.00% | 0.00% | [0.00%, 7.71%] | 0.0000 |
-| **Combined Tuned Suite** | **Multi-Tier Hybrid Ensemble** | **15** | **11** | **4** | **73.33%** | **23.91%** (11/46) | **[13.91%, 37.94%]** | **0.3607** |
+> **Tuning Scope:** Tier 3 cycle thresholds were not tuned on Split A. Only Tier 1 and Tier 2 thresholds were tuned.
+
+| Detection Layer | Target Typology | Flagged Txns | True Positives (TP) | False Positives (FP) | Precision | Precision 95% Wilson CI | Recall | Recall 95% Wilson CI | F1 Score |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Tier 1: Rules (Tuned)** | Structuring ($6k–$10k, 72h, min 2) | 2 | 2 | 0 | **100.00%** (2/2) | [34.24%, 100.00%] | **4.35%** | [1.20%, 14.53%] | **0.0833** |
+| **Tier 2: Anomaly (Tuned)** | Behavioral Spike ($Z > 1.5, \ge \$10\text{k}$) | 10 | 9 | 1 | **90.00%** (9/10) | [59.58%, 98.21%] | **19.57%** | [10.65%, 33.17%] | **0.3214** |
+| **Tier 3: Graph** | Fan-Out & Cycles ($\le 48$h, $\le 50\%$) | 3 | 0 | 3 | 0.00% (0/3) | [0.00%, 56.15%] | 0.00% | [0.00%, 7.71%] | 0.0000 |
+| **Combined Tuned Suite** | **Multi-Tier Hybrid Ensemble** | **15** | **11** | **4** | **73.33%** (11/15) | **[48.05%, 89.10%]** | **23.91%** (11/46) | **[13.91%, 37.94%]** | **0.3607** |
 
 *Per-Typology Recall on Holdout (Tuned Suite, with 95% Wilson CIs)*:
 - **Structuring**: **25.00%** (2/8 detected; 95% Wilson CI: [7.15%, 59.07%])
 - **Layering**: **20.00%** (7/35 detected; 95% Wilson CI: [10.04%, 35.89%])
 - **Integration**: **66.67%** (2/3 detected; 95% Wilson CI: [20.77%, 93.85%])
+
+The wide confidence intervals reflect the small sample size of flagged transactions (n=3 for Tier 3), which highlights the need for a larger benchmark dataset.
 
 ---
 
@@ -168,8 +174,8 @@ Matching the exact constraints in [backend/detectors/graph_topology.py](file:///
 - **Dataset Scale**: 50,000 transactions (49,910 normal, 90 labeled money laundering cases).
 - **Source**: Zenodo Record [16736515](https://zenodo.org/records/16736515) (AUSTRAC-compliant multi-agent behavioral dataset).
 - **Tiers Included in Pipeline Throughput**: Tier 1 (Structuring Rules) + Tier 2 (Behavioral Z-Score Anomaly) + Tier 3 (Graph Fan-Out & Constrained Cycles).
-- **Full Pipeline Evaluation Time**: 9.989 seconds.
-- **Full Pipeline Throughput**: **5,005.5 transactions / second** (0.200 ms per transaction on a single machine).
+- **Full Pipeline Evaluation Time**: 9.989 seconds (50,000 rows).
+- **Throughput**: Full pipeline throughput: **5,005.5 tx/s** (0.200 ms per transaction across 50,000 rows). Split B production default throughput: **5,705.4 tx/s** (4.382s across 25,001 rows, 0.175 ms per transaction).
 
 | Detection Layer | Target Typology | Flagged Txns | True Positives (TP) | False Positives (FP) | Precision | Recall | Recall 95% Wilson CI | F1 Score | Runtime |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -281,6 +287,6 @@ cat benchmarks/results/benchmark_report.md
    - **Strict graph constraints eliminated all false positives, but also reduced recall. A production system requires a trade-off between sensitivity and specificity.**
    - On the AMLNet dataset, the Tier 3 cycle detector matching `backend/detectors/graph_topology.py` (48h window, 50% flow spread) flagged 6 transactions (2 distinct cycles) across 50,000 rows and 3 transactions (1 cycle) on Split B, with 0 ground-truth laundering cases. This reveals that cycle detection on real regulatory data is noisy and requires further domain-specific tuning.
 3. **Parametric Tuning & Statistical Uncertainty on 50/50 Holdout**:
-   - Programmatic max-F1 selection on Split A picks Structuring `>= $6,000` (72h window, min 2 txns: 75.00% precision at 13.64% recall on Split A) and Behavioral Anomaly `Z > 1.5` (75.00% precision at 13.64% recall on Split A).
-   - Evaluated blindly on the Split B holdout set, tuned Structuring achieves **100.00% precision at 4.35% recall** (2 of 46 holdout cases; 95% Wilson CI: [1.20%, 14.53%]), tuned Anomaly achieves **90.00% precision at 19.57% recall** (9 of 46 holdout cases; 95% Wilson CI: [10.65%, 33.17%]), and the combined 3-tier ensemble achieves **73.33% precision at 23.91% recall** (11 of 46 holdout cases; **95% Wilson CI: [13.91%, 37.94%]**, F1: 0.3607). Because the holdout sample contains only 46 laundering positives, confidence intervals remain wide.
-4. **Single-Machine Full-Pipeline Throughput**: Running the full 3-tier pipeline (**Tier 1 Structuring Rules + Tier 2 Behavioral Anomaly + Tier 3 Graph Fan-Out & Constrained Cycles**) across all 50,000 AMLNet transactions achieves **5,005.5 transactions / second** (9.989s total runtime, 0.200 ms per transaction) in single-machine memory execution. In production enterprise deployments with billions of daily transactions, graph traversals require distributed graph compute clusters (e.g., Neo4j Fabric or Apache Spark GraphX).
+   - Programmatic max-F1 selection on Split A picks Structuring `>= $6,000` (72h window, min 2 txns: 75.00% precision at 13.64% recall on Split A) and Behavioral Anomaly `Z > 1.5` (75.00% precision at 13.64% recall on Split A). Tier 3 cycle thresholds were not tuned on Split A; only Tier 1 and Tier 2 thresholds were tuned.
+   - Evaluated blindly on the Split B holdout set, tuned Structuring achieves **100.00% precision** (2/2; 95% Wilson CI: [34.24%, 100.00%]) at **4.35% recall** (2 of 46 holdout cases; 95% Wilson CI: [1.20%, 14.53%]), tuned Anomaly achieves **90.00% precision** (9/10; 95% Wilson CI: [59.58%, 98.21%]) at **19.57% recall** (9 of 46 holdout cases; 95% Wilson CI: [10.65%, 33.17%]), and the combined 3-tier ensemble achieves **73.33% precision** (11/15; **95% Wilson CI: [48.05%, 89.10%]**) at **23.91% recall** (11 of 46 holdout cases; **95% Wilson CI: [13.91%, 37.94%]**, F1: 0.3607). Because the holdout sample contains only 46 laundering positives, confidence intervals remain wide.
+4. **Single-Machine Full-Pipeline Throughput**: Full pipeline throughput: **5,005.5 tx/s** (9.989s total runtime, 0.200 ms per transaction across all 50,000 AMLNet rows for Tier 1 Structuring Rules + Tier 2 Behavioral Anomaly + Tier 3 Graph Fan-Out & Constrained Cycles). Split B production default throughput: **5,705.4 tx/s** (4.382s across 25,001 rows, 0.175 ms per transaction). In production enterprise deployments with billions of daily transactions, graph traversals require distributed graph compute clusters (e.g., Neo4j Fabric or Apache Spark GraphX).

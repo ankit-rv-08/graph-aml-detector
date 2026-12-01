@@ -311,7 +311,9 @@ def compute_classification_metrics(
     tn = int(np.sum((y_true == 0) & (y_pred == 0)))
     
     total_positives = tp + fn
-    precision = float(tp / (tp + fp)) if (tp + fp) > 0 else 0.0
+    total_flagged = tp + fp
+    precision = float(tp / total_flagged) if total_flagged > 0 else 0.0
+    precision_ci_low, precision_ci_high = wilson_confidence_interval(tp, total_flagged)
     recall = float(tp / total_positives) if total_positives > 0 else 0.0
     recall_ci_low, recall_ci_high = wilson_confidence_interval(tp, total_positives)
     f1 = float(2 * precision * recall / (precision + recall)) if (precision + recall) > 0 else 0.0
@@ -324,6 +326,7 @@ def compute_classification_metrics(
         "true_negatives": tn,
         "false_negatives": fn,
         "precision": round(precision, 4),
+        "precision_wilson_95_ci": [precision_ci_low, precision_ci_high],
         "recall": round(recall, 4),
         "recall_wilson_95_ci": [recall_ci_low, recall_ci_high],
         "f1_score": round(f1, 4),
@@ -804,14 +807,14 @@ This report establishes **rigorous, reproducible benchmarks** for GraphAML by ev
 | **Combined Default** | **Multi-Tier Hybrid Ensemble** | **{m_comb_def['true_positives'] + m_comb_def['false_positives']}** | **{m_comb_def['true_positives']}** | **{m_comb_def['false_positives']}** | **{m_comb_def['precision']:.4f}** | **{m_comb_def['recall']:.4f}** | **[{m_comb_def['recall_wilson_95_ci'][0]*100:.2f}%, {m_comb_def['recall_wilson_95_ci'][1]*100:.2f}%]** | **{m_comb_def['f1_score']:.4f}** | **{m_comb_def['runtime_seconds']}s** |
 
 ### Tuned Parameters on Holdout (Programmatic Max-F1 on Split A)
-*Selected on Split A: Structuring >= ${best_struct_row['lower_bound_usd']:,.0f} (min {best_struct_row['min_tx_count']} txns, {best_struct_row['window_hours']:.0f}h); Anomaly Z > {best_z_row['z_threshold']}*
+*Selected on Split A: Structuring >= ${best_struct_row['lower_bound_usd']:,.0f} (min {best_struct_row['min_tx_count']} txns, {best_struct_row['window_hours']:.0f}h); Anomaly Z > {best_z_row['z_threshold']} (Tier 3 cycle thresholds were not tuned on Split A; only Tier 1 and Tier 2 thresholds were tuned)*
 
-| Detector Configuration | Flagged Txns | True Positives (TP) | False Positives (FP) | Precision | Recall | Recall 95% Wilson CI | F1 Score |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Tier 1 (Tuned Structuring)** | {m_s_tuned['true_positives'] + m_s_tuned['false_positives']} | {m_s_tuned['true_positives']} | {m_s_tuned['false_positives']} | {m_s_tuned['precision']:.4f} | {m_s_tuned['recall']:.4f} | [{m_s_tuned['recall_wilson_95_ci'][0]*100:.2f}%, {m_s_tuned['recall_wilson_95_ci'][1]*100:.2f}%] | {m_s_tuned['f1_score']:.4f} |
-| **Tier 2 (Tuned Anomaly)** | {m_a_tuned['true_positives'] + m_a_tuned['false_positives']} | {m_a_tuned['true_positives']} | {m_a_tuned['false_positives']} | {m_a_tuned['precision']:.4f} | {m_a_tuned['recall']:.4f} | [{m_a_tuned['recall_wilson_95_ci'][0]*100:.2f}%, {m_a_tuned['recall_wilson_95_ci'][1]*100:.2f}%] | {m_a_tuned['f1_score']:.4f} |
-| **Tier 3 (Graph Topology)** | {m_g_def['true_positives'] + m_g_def['false_positives']} | {m_g_def['true_positives']} | {m_g_def['false_positives']} | {m_g_def['precision']:.4f} | {m_g_def['recall']:.4f} | [{m_g_def['recall_wilson_95_ci'][0]*100:.2f}%, {m_g_def['recall_wilson_95_ci'][1]*100:.2f}%] | {m_g_def['f1_score']:.4f} |
-| **Combined Tuned Suite** | **{m_comb_tuned['true_positives'] + m_comb_tuned['false_positives']}** | **{m_comb_tuned['true_positives']}** | **{m_comb_tuned['false_positives']}** | **{m_comb_tuned['precision']:.4f}** | **{m_comb_tuned['recall']:.4f}** | **[{m_comb_tuned['recall_wilson_95_ci'][0]*100:.2f}%, {m_comb_tuned['recall_wilson_95_ci'][1]*100:.2f}%]** | **{m_comb_tuned['f1_score']:.4f}** |
+| Detector Configuration | Flagged Txns | True Positives (TP) | False Positives (FP) | Precision | Precision 95% Wilson CI | Recall | Recall 95% Wilson CI | F1 Score |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Tier 1 (Tuned Structuring)** | {m_s_tuned['true_positives'] + m_s_tuned['false_positives']} | {m_s_tuned['true_positives']} | {m_s_tuned['false_positives']} | {m_s_tuned['precision']:.4f} | [{m_s_tuned['precision_wilson_95_ci'][0]*100:.2f}%, {m_s_tuned['precision_wilson_95_ci'][1]*100:.2f}%] | {m_s_tuned['recall']:.4f} | [{m_s_tuned['recall_wilson_95_ci'][0]*100:.2f}%, {m_s_tuned['recall_wilson_95_ci'][1]*100:.2f}%] | {m_s_tuned['f1_score']:.4f} |
+| **Tier 2 (Tuned Anomaly)** | {m_a_tuned['true_positives'] + m_a_tuned['false_positives']} | {m_a_tuned['true_positives']} | {m_a_tuned['false_positives']} | {m_a_tuned['precision']:.4f} | [{m_a_tuned['precision_wilson_95_ci'][0]*100:.2f}%, {m_a_tuned['precision_wilson_95_ci'][1]*100:.2f}%] | {m_a_tuned['recall']:.4f} | [{m_a_tuned['recall_wilson_95_ci'][0]*100:.2f}%, {m_a_tuned['recall_wilson_95_ci'][1]*100:.2f}%] | {m_a_tuned['f1_score']:.4f} |
+| **Tier 3 (Graph Topology)** | {m_g_def['true_positives'] + m_g_def['false_positives']} | {m_g_def['true_positives']} | {m_g_def['false_positives']} | {m_g_def['precision']:.4f} | [{m_g_def['precision_wilson_95_ci'][0]*100:.2f}%, {m_g_def['precision_wilson_95_ci'][1]*100:.2f}%] | {m_g_def['recall']:.4f} | [{m_g_def['recall_wilson_95_ci'][0]*100:.2f}%, {m_g_def['recall_wilson_95_ci'][1]*100:.2f}%] | {m_g_def['f1_score']:.4f} |
+| **Combined Tuned Suite** | **{m_comb_tuned['true_positives'] + m_comb_tuned['false_positives']}** | **{m_comb_tuned['true_positives']}** | **{m_comb_tuned['false_positives']}** | **{m_comb_tuned['precision']:.4f}** | **[{m_comb_tuned['precision_wilson_95_ci'][0]*100:.2f}%, {m_comb_tuned['precision_wilson_95_ci'][1]*100:.2f}%]** | **{m_comb_tuned['recall']:.4f}** | **[{m_comb_tuned['recall_wilson_95_ci'][0]*100:.2f}%, {m_comb_tuned['recall_wilson_95_ci'][1]*100:.2f}%]** | **{m_comb_tuned['f1_score']:.4f}** |
 
 ---
 
@@ -843,8 +846,7 @@ By matching the production constraints in `backend/detectors/graph_topology.py`:
 
 - **Tiers Included**: Tier 1 (Structuring Rules) + Tier 2 (Behavioral Z-Score Anomaly) + Tier 3 (Graph Fan-Out & Constrained Cycles)
 - **Full Pipeline Runtime**: `{m_comb_full['runtime_seconds']} seconds`
-- **Throughput**: `{m_comb_full['throughput_tx_per_sec']:,} transactions / second`
-- **Mean Latency**: `{m_comb_full['ms_per_tx']} ms / transaction`
+- **Throughput**: Full pipeline throughput: `{m_comb_full['throughput_tx_per_sec']:,} tx/s` (`{m_comb_full['ms_per_tx']} ms / transaction`). Split B production default throughput: `{m_comb_def['throughput_tx_per_sec']:,} tx/s` (`{m_comb_def['runtime_seconds']}s`, `{m_comb_def['ms_per_tx']} ms / transaction`).
 - **Full Precision**: `{m_comb_full['precision']:.4f}` | **Full Recall**: `{m_comb_full['recall']:.4f}` (95% Wilson CI: [{m_comb_full['recall_wilson_95_ci'][0]*100:.2f}%, {m_comb_full['recall_wilson_95_ci'][1]*100:.2f}%]) | **Full F1**: `{m_comb_full['f1_score']:.4f}`
 """
 
