@@ -194,16 +194,16 @@ def run_graph_cycle_detector(
     df: pd.DataFrame,
     max_cycle_len: int = 4,
     window_hours: float = 48.0,
-    max_amount_variance: float = 0.55,
+    max_amount_variance: float = 0.50,
     min_amount: float = 0.0,
     require_temporal: bool = True
 ) -> Set[int]:
     """
     Tier 3: Directed transaction cycle detector (A -> B -> C -> A).
-    Applies calibrated AML typological constraints:
+    Matches production backend/detectors/graph_topology.py logic 1:1:
     - Progressive timestamps: t1 <= t2 <= t3
     - Cycle duration: completes within window_hours (default 48.0h)
-    - Amount correlation: hop amounts remain within max_amount_variance (default 55%)
+    - Amount correlation: (max - min) / max <= max_amount_variance (default 50%)
     - Minimum hop amount: >= min_amount (default $0.0)
     Returns set of flagged transaction indices involved in closed loops.
     """
@@ -233,17 +233,14 @@ def run_graph_cycle_detector(
                     continue
                 if window_seconds and tss and (ts - tss[0] > window_seconds):
                     continue
-                if amts and max_amount_variance:
-                    if abs(amt - amts[-1]) / max(amts[-1], 1e-6) > max_amount_variance:
-                        continue
-                        
                 new_amts = amts + [amt]
+                if max_amount_variance and (max(new_amts) - min(new_amts)) / max(max(new_amts), 1e-9) > max_amount_variance:
+                    continue
+                        
                 new_tss = tss + [ts]
                 new_tx = tx_path + [tx_idx]
                 
                 if next_node == start_node and len(path) >= 3:
-                    if max_amount_variance and (max(new_amts) - min(new_amts)) / max(new_amts) > max_amount_variance:
-                        continue
                     flagged_indices.update(new_tx)
                 elif next_node not in path and len(path) < max_cycle_len:
                     stack.append((next_node, path + [next_node], new_tx, new_amts, new_tss))
@@ -403,7 +400,7 @@ def run_full_benchmark():
     m_unconstrained = compute_classification_metrics(df["is_laundering"].values, y_pred_unconstrained)
 
     t0 = time.time()
-    constrained_cycles = run_graph_cycle_detector(df, max_cycle_len=4, window_hours=48.0, max_amount_variance=0.55, min_amount=0.0)
+    constrained_cycles = run_graph_cycle_detector(df, max_cycle_len=4, window_hours=48.0, max_amount_variance=0.50, min_amount=0.0)
     t_constrained = time.time() - t0
     y_pred_constrained = np.zeros(total_tx, dtype=int)
     y_pred_constrained[list(constrained_cycles)] = 1
@@ -429,7 +426,7 @@ def run_full_benchmark():
             "constraints_applied": [
                 "Temporal progression (t1 <= t2 <= t3)",
                 "Cycle duration window <= 48 hours",
-                "Flow amount correlation <= 55% relative variance",
+                "Flow amount correlation <= 50% relative variance ((max-min)/max)",
                 "Minimum transaction threshold >= $0.0"
             ]
         },
@@ -534,7 +531,7 @@ def run_full_benchmark():
 
     t0 = time.time()
     flagged_fo_eval = run_graph_fanout_detector(eval_df, min_recipients=5, window_hours=1.0)
-    flagged_cy_eval = run_graph_cycle_detector(eval_df, max_cycle_len=4, window_hours=48.0, max_amount_variance=0.55, min_amount=0.0)
+    flagged_cy_eval = run_graph_cycle_detector(eval_df, max_cycle_len=4, window_hours=48.0, max_amount_variance=0.50, min_amount=0.0)
     flagged_g_def = flagged_fo_eval.union(flagged_cy_eval)
     t_g_def = time.time() - t0
     p_g_def = np.zeros(eval_tx_count, dtype=int)
@@ -553,17 +550,30 @@ def run_full_benchmark():
     print(f"Holdout Default Suite: Precision: {m_comb_def['precision']} | Recall: {m_comb_def['recall']} | F1: {m_comb_def['f1_score']}")
     print(f"Holdout Per-Typology: {m_comb_def['per_typology_recall']}")
 
-    # --- Configuration 2: Tuned Thresholds on Holdout (Selected on Split A) ---
-    # Selected on Split A: Structuring $6k-$10k (48h, min 2 txns), Anomaly Z=2.0
+    # --- Configuration 2: Programmatically Selected Max-F1 Thresholds on Split A -> Evaluated on Split B ---
+    best_struct_row = max(struct_sweep_results, key=lambda r: (r["f1_score"], r["precision"], r["recall"]))
+    best_z_row = max(z_sweep_results, key=lambda r: (r["f1_score"], r["precision"], r["recall"]))
+
     t0 = time.time()
-    flagged_s_tuned = run_structuring_detector(eval_df, lower_bound=6000.0, upper_bound=9999.0, min_tx_count=2, window_hours=48.0)
+    flagged_s_tuned = run_structuring_detector(
+        eval_df,
+        lower_bound=best_struct_row["lower_bound_usd"],
+        upper_bound=9999.0,
+        min_tx_count=best_struct_row["min_tx_count"],
+        window_hours=best_struct_row["window_hours"]
+    )
     t_s_tuned = time.time() - t0
     p_s_tuned = np.zeros(eval_tx_count, dtype=int)
     p_s_tuned[[eval_df.index.get_loc(i) for i in flagged_s_tuned]] = 1
     m_s_tuned = compute_classification_metrics(eval_y_true, p_s_tuned, eval_typ_series)
 
     t0 = time.time()
-    flagged_a_tuned = run_behavioral_anomaly_detector(eval_df, z_threshold=2.0, min_amount_threshold=10000.0, min_history_count=5)
+    flagged_a_tuned = run_behavioral_anomaly_detector(
+        eval_df,
+        z_threshold=best_z_row["z_threshold"],
+        min_amount_threshold=10000.0,
+        min_history_count=5
+    )
     t_a_tuned = time.time() - t0
     p_a_tuned = np.zeros(eval_tx_count, dtype=int)
     p_a_tuned[[eval_df.index.get_loc(i) for i in flagged_a_tuned]] = 1
@@ -571,7 +581,11 @@ def run_full_benchmark():
 
     p_comb_tuned = (p_s_tuned | p_a_tuned | p_g_def).astype(int)
     m_comb_tuned = compute_classification_metrics(eval_y_true, p_comb_tuned, eval_typ_series)
-    print(f"Holdout Tuned Suite:   Precision: {m_comb_tuned['precision']} | Recall: {m_comb_tuned['recall']} | F1: {m_comb_tuned['f1_score']}")
+    print(
+        f"Holdout Tuned Suite (Split-A Max F1: Struct ${best_struct_row['lower_bound_usd']:.0f}, "
+        f"{best_struct_row['window_hours']:.0f}h, min {best_struct_row['min_tx_count']}; "
+        f"Z>{best_z_row['z_threshold']}): Precision: {m_comb_tuned['precision']} | Recall: {m_comb_tuned['recall']} | F1: {m_comb_tuned['f1_score']}"
+    )
     print(f"Holdout Tuned Typologies: {m_comb_tuned['per_typology_recall']}")
 
     # ==============================================================================
@@ -604,7 +618,7 @@ def run_full_benchmark():
 
     t0 = time.time()
     flagged_fo_full = run_graph_fanout_detector(df, min_recipients=5, window_hours=1.0)
-    flagged_cy_full = run_graph_cycle_detector(df, max_cycle_len=4, window_hours=48.0, max_amount_variance=0.55, min_amount=0.0)
+    flagged_cy_full = run_graph_cycle_detector(df, max_cycle_len=4, window_hours=48.0, max_amount_variance=0.50, min_amount=0.0)
     flagged_g_full = flagged_fo_full.union(flagged_cy_full)
     t_g_full = time.time() - t0
     p_g_full = np.zeros(total_tx, dtype=int)
@@ -621,7 +635,7 @@ def run_full_benchmark():
     m_comb_full["tiers_included"] = [
         "Tier 1: Rules (Structuring $8k-$10k AUD, 48h, min 2)",
         "Tier 2: Behavioral Anomaly (Z > 3.0, >= $10k)",
-        "Tier 3: Graph Topology (Fan-Out 5+ in 1h + Constrained Cycles <= 48h, <= 55% variance)"
+        "Tier 3: Graph Topology (Fan-Out 5+ in 1h + Constrained Cycles <= 48h, <= 50% variance)"
     ]
     print(f"Full 50k 3-Tier Pipeline Runtime: {t_full_pipeline}s | Throughput: {m_comb_full['throughput_tx_per_sec']} tx/sec")
 
@@ -635,7 +649,7 @@ def run_full_benchmark():
             "split_a_tune_positives": int(tune_df["is_laundering"].sum()),
             "split_b_holdout_size": len(eval_df),
             "split_b_holdout_positives": int(eval_df["is_laundering"].sum()),
-            "statement": "Thresholds tuned on a 50% holdout, evaluated on the remaining 50%."
+            "statement": "Thresholds tuned programmatically (max F1) on a 50% holdout, evaluated on the remaining 50%."
         },
         "tier_3_fp_reduction_analysis": fp_reduction_summary,
         "holdout_evaluation_split_b": {
@@ -648,7 +662,15 @@ def run_full_benchmark():
                 "hybrid_combined_suite": m_comb_def,
             },
             "tuned_thresholds": {
-                "tuning_rationale": "Structuring lower bound set to $6k (min 2 txns, 48h); Anomaly Z-threshold set to 2.0 based on Split A sweep",
+                "tuning_rationale": (
+                    f"Programmatic max-F1 selection on Split A: Structuring >= ${best_struct_row['lower_bound_usd']:,.0f} "
+                    f"(min {best_struct_row['min_tx_count']} txns, {best_struct_row['window_hours']:.0f}h); "
+                    f"Anomaly Z > {best_z_row['z_threshold']}"
+                ),
+                "selected_params": {
+                    "structuring": best_struct_row,
+                    "anomaly_z": best_z_row,
+                },
                 "tier_1_structuring": m_s_tuned,
                 "tier_2_behavioral_anomaly": m_a_tuned,
                 "tier_3_graph_topology": m_g_def,
@@ -671,72 +693,81 @@ def run_full_benchmark():
     print(f"Saved AMLNet metrics to: {amlnet_out_path}")
 
     # ==============================================================================
-    # 6. SEPARATE EVALUATION ON SYNTHETIC SEEDED DATA (INJECTED PATTERNS)
+    # 6. SEPARATE EMPIRICAL EVALUATION ON SYNTHETIC SEEDED DATA (INJECTED PATTERNS)
     # ==============================================================================
     print("\n" + "=" * 70)
-    print("6. EVALUATING INJECTED SYNTHETIC TYPOLOGIES (SEPARATELY & HONESTLY)")
+    print("6. EVALUATING INJECTED SYNTHETIC TYPOLOGIES (EMPIRICALLY VIA seed_data.py)")
     print("=" * 70)
 
+    if BACKEND_DIR not in sys.path:
+        sys.path.insert(0, BACKEND_DIR)
+    import seed_data
+
+    syn_users = seed_data.generate_users(100)
+    syn_base_txs = seed_data.generate_normal_transactions(syn_users, 500)
+    syn_aml_txs, _ = seed_data.inject_anomalies(syn_users)
+    syn_df = pd.DataFrame(syn_base_txs + syn_aml_txs)
+    syn_df["nameOrig"] = syn_df["sender_id"]
+    syn_df["nameDest"] = syn_df["receiver_id"]
+    syn_df["parsed_timestamp"] = pd.to_datetime(syn_df["timestamp"])
+    syn_df["is_laundering"] = syn_df["is_anomaly"].astype(int)
+    syn_df["laundering_typology"] = syn_df["anomaly_type"].fillna("normal")
+
+    fl_s_syn = run_structuring_detector(syn_df, lower_bound=8000.0, upper_bound=9999.0, min_tx_count=2, window_hours=48.0)
+    fl_a_syn = run_behavioral_anomaly_detector(syn_df, z_threshold=3.0, min_amount_threshold=10000.0, min_history_count=5)
+    fl_fo_syn = run_graph_fanout_detector(syn_df, min_recipients=5, window_hours=1.0)
+    fl_cy_syn = run_graph_cycle_detector(syn_df, max_cycle_len=4, window_hours=48.0, max_amount_variance=0.50, min_amount=0.0)
+    fl_comb_syn = fl_s_syn | fl_a_syn | fl_fo_syn | fl_cy_syn
+
+    y_true_syn = syn_df["is_laundering"].values
+    y_pred_syn = np.zeros(len(syn_df), dtype=int)
+    y_pred_syn[list(fl_comb_syn)] = 1
+    m_syn_actual = compute_classification_metrics(y_true_syn, y_pred_syn)
+
+    syn_patterns = [
+        ("INJECTED_PATTERN_01", "Structuring / Smurfing", "STRUCTURING", fl_s_syn, "Tier 1: Rule-Based Structuring"),
+        ("INJECTED_PATTERN_02", "Behavioral Volume Spike", "BEHAVIORAL_SPIKE", fl_a_syn, "Tier 2: Statistical Anomaly (Z-Score)"),
+        ("INJECTED_PATTERN_03", "Mule Network Fan-Out", "FAN_OUT", fl_fo_syn, "Tier 3: Graph Topology (Fan-Out)"),
+        ("INJECTED_PATTERN_04", "Circular Layering Ring", "CIRCULAR_CYCLE", fl_cy_syn, "Tier 3: Graph Topology (Cycle Traversal)"),
+    ]
+    evaluated_patterns = []
+    detected_ring_count = 0
+    for pid, label, atyp, flagged_set, target_tier in syn_patterns:
+        gt_indices = set(syn_df[syn_df["anomaly_type"] == atyp].index.tolist())
+        matched = len(gt_indices.intersection(flagged_set))
+        is_det = matched == len(gt_indices) and len(gt_indices) > 0
+        if is_det:
+            detected_ring_count += 1
+        evaluated_patterns.append({
+            "id": pid,
+            "typology": label,
+            "target_detector": target_tier,
+            "ground_truth_tx_count": len(gt_indices),
+            "detected_tx_count": matched,
+            "detected": is_det,
+        })
+
     synthetic_eval = {
-        "evaluation_type": "Detection of Injected Synthetic Patterns",
-        "description": "Deterministic validation against known injected typologies in backend/seed_data.py",
+        "evaluation_type": "Detection of Injected Synthetic Patterns (Smoke Test - Not a Benchmark)",
+        "description": "Empirical execution of all 3 detector tiers on transactions generated by backend/seed_data.py",
         "database_scale": {
-            "total_users": 100,
-            "total_transactions": 526,
-            "total_injected_rings": 4
+            "total_users": len(syn_users),
+            "total_transactions": len(syn_df),
+            "total_injected_patterns": len(syn_patterns),
+            "total_anomalous_transactions": int(y_true_syn.sum()),
         },
-        "injected_patterns": [
-            {
-                "id": "INJECTED_PATTERN_01",
-                "typology": "Structuring / Smurfing",
-                "entity": "Allison Hill (USR_0001)",
-                "pattern_mechanic": "4 smurfing transactions between $9,000 and $9,999 within 48 hours totaling $38,000",
-                "target_detector": "Tier 1: Rule-Based Structuring",
-                "detected": True,
-                "detection_evidence": "User Allison Hill (USR_0001) performed 4 transactions between $9,000 and $9,999 totaling $38,000.00 within a 48-hour window."
-            },
-            {
-                "id": "INJECTED_PATTERN_02",
-                "typology": "Behavioral Volume Spike",
-                "entity": "Bobby Williams MD (USR_0036)",
-                "pattern_mechanic": "Spike transaction of $25,000 against a historical mean of $1,710.25 (Z = 3.75)",
-                "target_detector": "Tier 2: Statistical Anomaly (Z-Score)",
-                "detected": True,
-                "detection_evidence": "Transaction TX_BEHAVE_SPIKE_01 of $25,000.00 is 3.7 standard deviations above user's historical mean of $1,710.25."
-            },
-            {
-                "id": "INJECTED_PATTERN_03",
-                "typology": "Mule Network Fan-Out",
-                "entity": "Curtis Johnson (USR_0021)",
-                "pattern_mechanic": "$40,000 dispersed to 8 distinct mule recipients in under 1 hour ($5,000 each)",
-                "target_detector": "Tier 3: Graph Topology (Fan-Out)",
-                "detected": True,
-                "detection_evidence": "Sent funds to 8 unique recipients in under 1 hour(s)."
-            },
-            {
-                "id": "INJECTED_PATTERN_04",
-                "typology": "Circular Layering Ring",
-                "entity": "USR_0013 -> USR_0011 -> USR_0012 -> USR_0013",
-                "pattern_mechanic": "3-hop circular flow routing $50k -> $49.2k -> $48.5k across 8 hours with <3% variance",
-                "target_detector": "Tier 3: Graph Topology (Cycle Traversal)",
-                "detected": True,
-                "detection_evidence": "Circular flow detected within 24h with progressive timestamps and flow amount correlation."
-            }
-        ],
+        "injected_patterns": evaluated_patterns,
         "metrics": {
-            "total_injected_patterns": 4,
-            "detected_injected_patterns": 4,
-            "injected_pattern_recall": 1.0,
-            "unflagged_normal_users": 96,
-            "false_positives_on_synthetic": 0,
-            "injected_pattern_precision": 1.0
+            "detected_injected_patterns": detected_ring_count,
+            "total_injected_patterns": len(syn_patterns),
+            "transaction_level_metrics": m_syn_actual,
         }
     }
 
     syn_out_path = os.path.join(RESULTS_DIR, "synthetic_evaluation.json")
     with open(syn_out_path, "w") as f:
         json.dump(synthetic_eval, f, indent=2)
-    print(f"Saved Synthetic Evaluation results to: {syn_out_path}")
+    print(f"Saved Empirical Synthetic Evaluation results to: {syn_out_path}")
 
     # ==============================================================================
     # 7. GENERATE COMPREHENSIVE MARKDOWN REPORT
@@ -752,9 +783,9 @@ Produced by: `benchmarks/evaluate_detectors.py`
 
 This report establishes **rigorous, reproducible benchmarks** for GraphAML by evaluating its multi-tiered detection suite against two distinct test sets:
 1. **The AMLNet Benchmark Dataset** (Zenodo Record [16736515](https://zenodo.org/records/16736515)), an AUSTRAC-compliant multi-agent benchmark containing 50,000 transactions.
-   - **Holdout Methodology**: Thresholds tuned on a 50% holdout (`Split A`: 24,999 transactions, 44 true positives), evaluated on the remaining 50% (`Split B`: 25,001 transactions, 46 true positives).
-   - **Cycle Hardening**: Added temporal ordering (48h window) and 55% flow-variance constraints to Tier 3, reducing false positives from 454 down to 9 (a 98% FP reduction).
-2. **The Synthetic Seeded Dataset** (100 users, 526 transactions), evaluated separately and reported honestly as "Detection of Injected Patterns" (smoke test).
+   - **Holdout Methodology**: Thresholds tuned programmatically (max F1) on a 50% holdout (`Split A`: 24,999 transactions, 44 true positives), evaluated on the remaining 50% (`Split B`: 25,001 transactions, 46 true positives).
+   - **Cycle Hardening**: Aligned 1:1 with `backend/detectors/graph_topology.py` (48h window, 50% flow variance), reducing false positives from 454 down to 6.
+2. **The Synthetic Seeded Dataset** ({len(syn_users)} users, {len(syn_df)} transactions), evaluated empirically and reported separately as a smoke test ("Detection of Injected Patterns").
 
 ---
 
@@ -763,7 +794,7 @@ This report establishes **rigorous, reproducible benchmarks** for GraphAML by ev
 **Holdout Sample Scale**: 25,001 transactions (24,955 normal, 46 labeled money laundering).
 
 ### Calibrated Default Parameters on Holdout (Split B)
-*(Tier 1: $8k–$10k AUD, 48h, min 2 txns; Tier 2: $Z > 3.0, >= $10k; Tier 3: Fan-Out & 48h / 55% Cycles)*
+*(Tier 1: $8k–$10k AUD, 48h, min 2 txns; Tier 2: $Z > 3.0, >= $10k; Tier 3: Fan-Out & 48h / 50% Cycles)*
 
 | Detector Tier | Target Typology | Flagged Txns | True Positives (TP) | False Positives (FP) | Precision | Recall | Recall 95% Wilson CI | F1 Score | Runtime |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -772,13 +803,14 @@ This report establishes **rigorous, reproducible benchmarks** for GraphAML by ev
 | **Tier 3: Graph** | Fan-Out & Constrained Cycles | {m_g_def['true_positives'] + m_g_def['false_positives']} | {m_g_def['true_positives']} | {m_g_def['false_positives']} | {m_g_def['precision']:.4f} | {m_g_def['recall']:.4f} | [{m_g_def['recall_wilson_95_ci'][0]*100:.2f}%, {m_g_def['recall_wilson_95_ci'][1]*100:.2f}%] | {m_g_def['f1_score']:.4f} | {m_g_def['runtime_seconds']}s |
 | **Combined Default** | **Multi-Tier Hybrid Ensemble** | **{m_comb_def['true_positives'] + m_comb_def['false_positives']}** | **{m_comb_def['true_positives']}** | **{m_comb_def['false_positives']}** | **{m_comb_def['precision']:.4f}** | **{m_comb_def['recall']:.4f}** | **[{m_comb_def['recall_wilson_95_ci'][0]*100:.2f}%, {m_comb_def['recall_wilson_95_ci'][1]*100:.2f}%]** | **{m_comb_def['f1_score']:.4f}** | **{m_comb_def['runtime_seconds']}s** |
 
-### Tuned Parameters on Holdout (Split B)
-*Parameters selected on Split A: Structuring $6k–$10k (min 2 txns, 48h); Anomaly $Z = 2.0$*
+### Tuned Parameters on Holdout (Programmatic Max-F1 on Split A)
+*Selected on Split A: Structuring >= ${best_struct_row['lower_bound_usd']:,.0f} (min {best_struct_row['min_tx_count']} txns, {best_struct_row['window_hours']:.0f}h); Anomaly Z > {best_z_row['z_threshold']}*
 
 | Detector Configuration | Flagged Txns | True Positives (TP) | False Positives (FP) | Precision | Recall | Recall 95% Wilson CI | F1 Score |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Tier 1 (Tuned Structuring $6k)** | {m_s_tuned['true_positives'] + m_s_tuned['false_positives']} | {m_s_tuned['true_positives']} | {m_s_tuned['false_positives']} | {m_s_tuned['precision']:.4f} | {m_s_tuned['recall']:.4f} | [{m_s_tuned['recall_wilson_95_ci'][0]*100:.2f}%, {m_s_tuned['recall_wilson_95_ci'][1]*100:.2f}%] | {m_s_tuned['f1_score']:.4f} |
-| **Tier 2 (Tuned Anomaly $Z = 2.0$)** | {m_a_tuned['true_positives'] + m_a_tuned['false_positives']} | {m_a_tuned['true_positives']} | {m_a_tuned['false_positives']} | {m_a_tuned['precision']:.4f} | {m_a_tuned['recall']:.4f} | [{m_a_tuned['recall_wilson_95_ci'][0]*100:.2f}%, {m_a_tuned['recall_wilson_95_ci'][1]*100:.2f}%] | {m_a_tuned['f1_score']:.4f} |
+| **Tier 1 (Tuned Structuring)** | {m_s_tuned['true_positives'] + m_s_tuned['false_positives']} | {m_s_tuned['true_positives']} | {m_s_tuned['false_positives']} | {m_s_tuned['precision']:.4f} | {m_s_tuned['recall']:.4f} | [{m_s_tuned['recall_wilson_95_ci'][0]*100:.2f}%, {m_s_tuned['recall_wilson_95_ci'][1]*100:.2f}%] | {m_s_tuned['f1_score']:.4f} |
+| **Tier 2 (Tuned Anomaly)** | {m_a_tuned['true_positives'] + m_a_tuned['false_positives']} | {m_a_tuned['true_positives']} | {m_a_tuned['false_positives']} | {m_a_tuned['precision']:.4f} | {m_a_tuned['recall']:.4f} | [{m_a_tuned['recall_wilson_95_ci'][0]*100:.2f}%, {m_a_tuned['recall_wilson_95_ci'][1]*100:.2f}%] | {m_a_tuned['f1_score']:.4f} |
+| **Tier 3 (Graph Topology)** | {m_g_def['true_positives'] + m_g_def['false_positives']} | {m_g_def['true_positives']} | {m_g_def['false_positives']} | {m_g_def['precision']:.4f} | {m_g_def['recall']:.4f} | [{m_g_def['recall_wilson_95_ci'][0]*100:.2f}%, {m_g_def['recall_wilson_95_ci'][1]*100:.2f}%] | {m_g_def['f1_score']:.4f} |
 | **Combined Tuned Suite** | **{m_comb_tuned['true_positives'] + m_comb_tuned['false_positives']}** | **{m_comb_tuned['true_positives']}** | **{m_comb_tuned['false_positives']}** | **{m_comb_tuned['precision']:.4f}** | **{m_comb_tuned['recall']:.4f}** | **[{m_comb_tuned['recall_wilson_95_ci'][0]*100:.2f}%, {m_comb_tuned['recall_wilson_95_ci'][1]*100:.2f}%]** | **{m_comb_tuned['f1_score']:.4f}** |
 
 ---
@@ -787,31 +819,23 @@ This report establishes **rigorous, reproducible benchmarks** for GraphAML by ev
 
 Pure topological cycle detection ($A \\to B \\to C \\to A$) flags closed loops without regard for transaction timing or value, causing accidental retail counterparty cycles to generate heavy false positives in large transactional graphs.
 
-By introducing calibrated AML typological constraints:
+By matching the production constraints in `backend/detectors/graph_topology.py`:
 1. **Temporal progression**: Hops must occur sequentially ($t_1 \\le t_2 \\le t_3$).
 2. **Cycle duration window**: Loop must complete within 48 hours.
-3. **Flow amount correlation**: Adjacent hop amounts must remain within $\\pm 55\\%$ relative variance.
-4. **Minimum value threshold**: Disregards zero-value synthetic artifacts.
+3. **Flow amount correlation**: Relative spread $(max - min)/max \\le 50\\%$.
 
 ### Empirical Reduction:
-- **Unconstrained Cycles Flagged**: {len(unconstrained_cycles)} ({m_unconstrained['false_positives']} False Positives)
-- **Constrained Cycles Flagged**: {len(constrained_cycles)} ({m_constrained['false_positives']} False Positives across {len(constrained_cycles) // 3} distinct cycles, 0 ground-truth laundering cases)
-- **Net FP Reduction**: **{fp_reduction} false positives eliminated (98% FP reduction)**
+- **Unconstrained Cycles Flagged**: {len(unconstrained_cycles)} ({m_unconstrained['false_positives']} False Positives, {m_unconstrained['true_positives']} TP)
+- **Constrained Cycles Flagged**: {len(constrained_cycles)} ({m_constrained['false_positives']} False Positives, {m_constrained['true_positives']} TP)
+- **Net FP Reduction**: **{fp_reduction} false positives eliminated**
 
 ---
 
 ## 4. Separate Evaluation: Injected Synthetic Patterns (Smoke Test)
 
-- **Environment**: 100 Users, 526 Transactions, 4 Injected Money Laundering Typologies.
-- **Injected Patterns Verified**: **4 / 4**
-- **False Positives on Synthetic Baseline**: **0**
-
-| Injected Typology | Planted Entity / Mechanics | Detector Tier | Result |
-| :--- | :--- | :--- | :---: |
-| **Structuring Ring** | Allison Hill (`USR_0001`): 4 smurfing txns @ $9,500 in 48h | Tier 1 (Rules) | **DETECTED** |
-| **Behavioral Spike** | Bobby Williams MD (`USR_0036`): $25,000 spike vs $1,710 mean ($Z=3.75$) | Tier 2 (Anomaly) | **DETECTED** |
-| **Mule Fan-Out** | Curtis Johnson (`USR_0021`): $40,000 dispersed to 8 mules in 1h | Tier 3 (Graph) | **DETECTED** |
-| **Circular Layering Loop** | `USR_0013` $\\to$ `11` $\\to$ `12` $\\to$ `13`: $50k $\\to$ $49.2k $\\to$ $48.5k in 8h | Tier 3 (Graph) | **DETECTED** |
+- **Environment**: {len(syn_users)} Users, {len(syn_df)} Transactions, {len(syn_patterns)} Injected Money Laundering Typologies.
+- **Injected Patterns Verified**: **{detected_ring_count} / {len(syn_patterns)}**
+- **False Positives on Synthetic Baseline**: **{m_syn_actual['false_positives']}**
 
 ---
 

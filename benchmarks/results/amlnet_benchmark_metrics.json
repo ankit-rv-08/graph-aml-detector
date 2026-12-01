@@ -8,28 +8,28 @@
     "split_a_tune_positives": 44,
     "split_b_holdout_size": 25001,
     "split_b_holdout_positives": 46,
-    "statement": "Thresholds tuned on a 50% holdout, evaluated on the remaining 50%."
+    "statement": "Thresholds tuned programmatically (max F1) on a 50% holdout, evaluated on the remaining 50%."
   },
   "tier_3_fp_reduction_analysis": {
     "unconstrained_cycle_detector": {
       "flagged_count": 455,
       "true_positives": 1,
       "false_positives": 454,
-      "runtime_seconds": 2.875
+      "runtime_seconds": 3.227
     },
     "constrained_cycle_detector": {
-      "flagged_count": 9,
+      "flagged_count": 6,
       "true_positives": 0,
-      "false_positives": 9,
-      "runtime_seconds": 2.899,
+      "false_positives": 6,
+      "runtime_seconds": 2.886,
       "constraints_applied": [
         "Temporal progression (t1 <= t2 <= t3)",
         "Cycle duration window <= 48 hours",
-        "Flow amount correlation <= 55% relative variance",
+        "Flow amount correlation <= 50% relative variance ((max-min)/max)",
         "Minimum transaction threshold >= $0.0"
       ]
     },
-    "false_positives_eliminated": 445
+    "false_positives_eliminated": 448
   },
   "holdout_evaluation_split_b": {
     "sample_size": 25001,
@@ -81,7 +81,7 @@
             ]
           }
         },
-        "runtime_seconds": 0.003
+        "runtime_seconds": 0.006
       },
       "tier_2_behavioral_anomaly": {
         "true_positives": 2,
@@ -129,7 +129,7 @@
             ]
           }
         },
-        "runtime_seconds": 0.502
+        "runtime_seconds": 1.069
       },
       "tier_3_graph_topology": {
         "true_positives": 0,
@@ -177,7 +177,7 @@
             ]
           }
         },
-        "runtime_seconds": 3.847
+        "runtime_seconds": 3.308
       },
       "hybrid_combined_suite": {
         "true_positives": 4,
@@ -225,13 +225,37 @@
             ]
           }
         },
-        "runtime_seconds": 4.352,
-        "throughput_tx_per_sec": 5744.7,
-        "ms_per_tx": 0.174
+        "runtime_seconds": 4.382,
+        "throughput_tx_per_sec": 5705.4,
+        "ms_per_tx": 0.175
       }
     },
     "tuned_thresholds": {
-      "tuning_rationale": "Structuring lower bound set to $6k (min 2 txns, 48h); Anomaly Z-threshold set to 2.0 based on Split A sweep",
+      "tuning_rationale": "Programmatic max-F1 selection on Split A: Structuring >= $6,000 (min 2 txns, 72h); Anomaly Z > 1.5",
+      "selected_params": {
+        "structuring": {
+          "window_hours": 72.0,
+          "lower_bound_usd": 6000.0,
+          "min_tx_count": 2,
+          "flagged_count": 8,
+          "true_positives": 6,
+          "false_positives": 2,
+          "precision": 0.75,
+          "recall": 0.1364,
+          "f1_score": 0.2308,
+          "false_positive_rate": 8e-05
+        },
+        "anomaly_z": {
+          "z_threshold": 1.5,
+          "flagged_count": 8,
+          "true_positives": 6,
+          "false_positives": 2,
+          "precision": 0.75,
+          "recall": 0.1364,
+          "f1_score": 0.2308,
+          "false_positive_rate": 8e-05
+        }
+      },
       "tier_1_structuring": {
         "true_positives": 2,
         "false_positives": 0,
@@ -280,19 +304,19 @@
         }
       },
       "tier_2_behavioral_anomaly": {
-        "true_positives": 7,
-        "false_positives": 0,
-        "true_negatives": 24955,
-        "false_negatives": 39,
-        "precision": 1.0,
-        "recall": 0.1522,
+        "true_positives": 9,
+        "false_positives": 1,
+        "true_negatives": 24954,
+        "false_negatives": 37,
+        "precision": 0.9,
+        "recall": 0.1957,
         "recall_wilson_95_ci": [
-          0.0757,
-          0.2822
+          0.1065,
+          0.3317
         ],
-        "f1_score": 0.2642,
+        "f1_score": 0.3214,
         "specificity": 1.0,
-        "false_positive_rate": 0.0,
+        "false_positive_rate": 4e-05,
         "total_evaluated": 25001,
         "total_positives": 46,
         "total_negatives": 24955,
@@ -308,11 +332,11 @@
           },
           "layering": {
             "total_in_ground_truth": 35,
-            "detected": 5,
-            "recall": 0.1429,
+            "detected": 7,
+            "recall": 0.2,
             "recall_wilson_95_ci": [
-              0.0626,
-              0.2938
+              0.1004,
+              0.3589
             ]
           },
           "integration": {
@@ -372,22 +396,22 @@
             ]
           }
         },
-        "runtime_seconds": 3.847
+        "runtime_seconds": 3.308
       },
       "hybrid_combined_suite": {
-        "true_positives": 9,
-        "false_positives": 3,
-        "true_negatives": 24952,
-        "false_negatives": 37,
-        "precision": 0.75,
-        "recall": 0.1957,
+        "true_positives": 11,
+        "false_positives": 4,
+        "true_negatives": 24951,
+        "false_negatives": 35,
+        "precision": 0.7333,
+        "recall": 0.2391,
         "recall_wilson_95_ci": [
-          0.1065,
-          0.3317
+          0.1391,
+          0.3794
         ],
-        "f1_score": 0.3103,
-        "specificity": 0.9999,
-        "false_positive_rate": 0.00012,
+        "f1_score": 0.3607,
+        "specificity": 0.9998,
+        "false_positive_rate": 0.00016,
         "total_evaluated": 25001,
         "total_positives": 46,
         "total_negatives": 24955,
@@ -403,11 +427,11 @@
           },
           "layering": {
             "total_in_ground_truth": 35,
-            "detected": 5,
-            "recall": 0.1429,
+            "detected": 7,
+            "recall": 0.2,
             "recall_wilson_95_ci": [
-              0.0626,
-              0.2938
+              0.1004,
+              0.3589
             ]
           },
           "integration": {
@@ -472,7 +496,7 @@
           ]
         }
       },
-      "runtime_seconds": 0.009
+      "runtime_seconds": 0.024
     },
     "tier_2_behavioral_anomaly": {
       "true_positives": 2,
@@ -520,12 +544,12 @@
           ]
         }
       },
-      "runtime_seconds": 0.79
+      "runtime_seconds": 1.652
     },
     "tier_3_graph_topology": {
       "true_positives": 0,
-      "false_positives": 14,
-      "true_negatives": 49896,
+      "false_positives": 11,
+      "true_negatives": 49899,
       "false_negatives": 90,
       "precision": 0.0,
       "recall": 0.0,
@@ -534,8 +558,8 @@
         0.0409
       ],
       "f1_score": 0.0,
-      "specificity": 0.9997,
-      "false_positive_rate": 0.000281,
+      "specificity": 0.9998,
+      "false_positive_rate": 0.00022,
       "total_evaluated": 50000,
       "total_positives": 90,
       "total_negatives": 49910,
@@ -568,22 +592,22 @@
           ]
         }
       },
-      "runtime_seconds": 4.314
+      "runtime_seconds": 8.252
     },
     "hybrid_combined_suite": {
       "true_positives": 4,
-      "false_positives": 15,
-      "true_negatives": 49895,
+      "false_positives": 12,
+      "true_negatives": 49898,
       "false_negatives": 86,
-      "precision": 0.2105,
+      "precision": 0.25,
       "recall": 0.0444,
       "recall_wilson_95_ci": [
         0.0174,
         0.1088
       ],
-      "f1_score": 0.0734,
-      "specificity": 0.9997,
-      "false_positive_rate": 0.000301,
+      "f1_score": 0.0755,
+      "specificity": 0.9998,
+      "false_positive_rate": 0.00024,
       "total_evaluated": 50000,
       "total_positives": 90,
       "total_negatives": 49910,
@@ -616,13 +640,13 @@
           ]
         }
       },
-      "runtime_seconds": 5.148,
-      "throughput_tx_per_sec": 9712.5,
-      "ms_per_tx": 0.103,
+      "runtime_seconds": 9.989,
+      "throughput_tx_per_sec": 5005.5,
+      "ms_per_tx": 0.2,
       "tiers_included": [
         "Tier 1: Rules (Structuring $8k-$10k AUD, 48h, min 2)",
         "Tier 2: Behavioral Anomaly (Z > 3.0, >= $10k)",
-        "Tier 3: Graph Topology (Fan-Out 5+ in 1h + Constrained Cycles <= 48h, <= 55% variance)"
+        "Tier 3: Graph Topology (Fan-Out 5+ in 1h + Constrained Cycles <= 48h, <= 50% variance)"
       ]
     }
   }

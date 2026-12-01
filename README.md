@@ -121,47 +121,46 @@ To prevent hyperparameter overfitting and ensure real out-of-sample validity, th
 - **Holdout Scale**: 25,001 transactions (24,955 normal, 46 labeled money laundering cases).
 
 #### 1. Calibrated Default Thresholds on Holdout
-*(Tier 1: $8k–$10k AUD, 48h, min 2 txns; Tier 2: $Z > 3.0, \ge \$10\text{k}$; Tier 3: Fan-out 5+ in 1h + Cycles $\le 48$h, $\le 55\%$ variance)*
+*(Tier 1: $8k–$10k AUD, 48h, min 2 txns; Tier 2: $Z > 3.0, \ge \$10\text{k}$; Tier 3: Fan-out 5+ in 1h + Cycles $\le 48$h, $\le 50\%$ spread)*
 
 | Detection Layer | Target Typology | Flagged Txns | True Positives (TP) | False Positives (FP) | Precision | Recall | Recall 95% Wilson CI | F1 Score | Runtime |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Tier 1: Rules** | Structuring ($8k–$10k AUD, 48h, min 2) | 2 | 2 | 0 | **100.00%** | **4.35%** | [1.20%, 14.53%] | **0.0833** | 0.003s |
-| **Tier 2: Anomaly** | Behavioral Spike ($Z > 3.0, \ge \$10\text{k}$) | 2 | 2 | 0 | **100.00%** | **4.35%** | [1.20%, 14.53%] | **0.0833** | 0.502s |
-| **Tier 3: Graph** | Fan-Out & Cycles ($\le 48$h, $\le 55\%$) | 3 | 0 | 3 | 0.00% | 0.00% | [0.00%, 7.71%] | 0.0000 | 3.847s |
-| **Combined Default** | **Multi-Tier Hybrid Ensemble** | **7** | **4** | **3** | **57.14%** | **8.70%** (4/46) | **[3.43%, 20.32%]** | **0.1509** | **4.352s** |
+| **Tier 1: Rules** | Structuring ($8k–$10k AUD, 48h, min 2) | 2 | 2 | 0 | **100.00%** | **4.35%** | [1.20%, 14.53%] | **0.0833** | 0.006s |
+| **Tier 2: Anomaly** | Behavioral Spike ($Z > 3.0, \ge \$10\text{k}$) | 2 | 2 | 0 | **100.00%** | **4.35%** | [1.20%, 14.53%] | **0.0833** | 1.069s |
+| **Tier 3: Graph** | Fan-Out & Cycles ($\le 48$h, $\le 50\%$) | 3 | 0 | 3 | 0.00% | 0.00% | [0.00%, 7.71%] | 0.0000 | 3.308s |
+| **Combined Default** | **Multi-Tier Hybrid Ensemble** | **7** | **4** | **3** | **57.14%** | **8.70%** (4/46) | **[3.43%, 20.32%]** | **0.1509** | **4.382s** |
 
 *Per-Typology Recall on Holdout (Default Suite, with 95% Wilson CIs)*:
 - **Structuring**: **25.00%** (2/8 detected; 95% Wilson CI: [7.15%, 59.07%])
 - **Layering**: **2.86%** (1/35 detected; 95% Wilson CI: [0.51%, 14.53%])
 - **Integration**: **33.33%** (1/3 detected; 95% Wilson CI: [6.15%, 79.23%])
 
-#### 2. Tuned Parameters on Holdout (Selected on Split A)
-*(Structuring: $6k–$10k, 48h, min 2 txns; Anomaly: $Z > 2.0, \ge \$10\text{k}$; Cycles: $\le 48$h, $\le 55\%$)*
+#### 2. Tuned Parameters on Holdout (Programmatic Max-F1 on Split A)
+*(Selected algorithmically by max F1 on Split A: Structuring >= $6,000, 72h, min 2 txns; Anomaly $Z > 1.5, \ge \$10\text{k}$; Cycles $\le 48$h, $\le 50\%$)*
 
 | Detection Layer | Target Typology | Flagged Txns | True Positives (TP) | False Positives (FP) | Precision | Recall | Recall 95% Wilson CI | F1 Score |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Tier 1: Rules (Tuned)** | Structuring ($6k–$10k, 48h, min 2) | 2 | 2 | 0 | **100.00%** | **4.35%** | [1.20%, 14.53%] | **0.0833** |
-| **Tier 2: Anomaly (Tuned)** | Behavioral Spike ($Z > 2.0, \ge \$10\text{k}$) | 7 | 7 | 0 | **100.00%** | **15.22%** | [7.57%, 28.22%] | **0.2642** |
-| **Tier 3: Graph** | Fan-Out & Cycles ($\le 48$h, $\le 55\%$) | 3 | 0 | 3 | 0.00% | 0.00% | [0.00%, 7.71%] | 0.0000 |
-| **Combined Tuned Suite** | **Multi-Tier Hybrid Ensemble** | **12** | **9** | **3** | **75.00%** | **19.57%** (9/46) | **[10.65%, 33.17%]** | **0.3103** |
+| **Tier 1: Rules (Tuned)** | Structuring ($6k–$10k, 72h, min 2) | 2 | 2 | 0 | **100.00%** | **4.35%** | [1.20%, 14.53%] | **0.0833** |
+| **Tier 2: Anomaly (Tuned)** | Behavioral Spike ($Z > 1.5, \ge \$10\text{k}$) | 10 | 9 | 1 | **90.00%** | **19.57%** | [10.65%, 33.17%] | **0.3214** |
+| **Tier 3: Graph** | Fan-Out & Cycles ($\le 48$h, $\le 50\%$) | 3 | 0 | 3 | 0.00% | 0.00% | [0.00%, 7.71%] | 0.0000 |
+| **Combined Tuned Suite** | **Multi-Tier Hybrid Ensemble** | **15** | **11** | **4** | **73.33%** | **23.91%** (11/46) | **[13.91%, 37.94%]** | **0.3607** |
 
 *Per-Typology Recall on Holdout (Tuned Suite, with 95% Wilson CIs)*:
 - **Structuring**: **25.00%** (2/8 detected; 95% Wilson CI: [7.15%, 59.07%])
-- **Layering**: **14.29%** (5/35 detected; 95% Wilson CI: [6.26%, 29.38%])
+- **Layering**: **20.00%** (7/35 detected; 95% Wilson CI: [10.04%, 35.89%])
 - **Integration**: **66.67%** (2/3 detected; 95% Wilson CI: [20.77%, 93.85%])
 
 ---
 
-### Tier 3 False-Positive Hardening & Balanced Calibration (Cycle Traversal)
+### Tier 3 False-Positive Hardening & Calibration (Cycle Traversal)
 Pure topological cycle detection ($A \to B \to C \to A$) flags closed loops without regard for flow timestamps or amount continuity, causing coincidental retail counterparty loops to generate 454 false positives on AMLNet.
 
-To establish operational balance:
+Matching the exact constraints in [backend/detectors/graph_topology.py](file:///Users/ankith/Projects/GraphAML/backend/detectors/graph_topology.py):
 1. **Temporal progression**: Hops must execute in monotonic forward order ($t_1 \le t_2 \le t_3$).
 2. **Cycle duration window**: The full circular loop must complete within 48 hours.
-3. **Flow amount correlation**: Adjacent hop amounts remain within $\pm 50\% - 55\%$ relative variance.
-4. **Minimum value threshold**: Disregards zero-value synthetic artifacts ($>\$0.0$).
+3. **Flow amount correlation**: Flow spread $(max - min)/max \le 50\%$.
 
-**Empirical Result**: Constrained cycle detection identified **3 distinct cycles (9 flagged transactions)**, reducing false positives from **454 to 9 (a 98% false-positive reduction)**. However, all 9 flagged transactions in the real AMLNet data were non-laundering loops (0 true positive laundering cases caught on AMLNet), demonstrating that cycle detection on real regulatory transactional graphs is noisy and requires corroboration with other tiers.
+**Empirical Result**: Constrained cycle detection identified **6 flagged transactions (2 distinct cycles)** on the 50,000-row AMLNet sample (down from 455 flagged transactions / 454 FPs, a reduction of 448 FPs). However, all 6 flagged transactions were non-laundering loops (0 true positive laundering cases caught on AMLNet), demonstrating that cycle detection on real regulatory transactional graphs is noisy and requires corroboration with other tiers.
 
 ---
 
@@ -169,15 +168,15 @@ To establish operational balance:
 - **Dataset Scale**: 50,000 transactions (49,910 normal, 90 labeled money laundering cases).
 - **Source**: Zenodo Record [16736515](https://zenodo.org/records/16736515) (AUSTRAC-compliant multi-agent behavioral dataset).
 - **Tiers Included in Pipeline Throughput**: Tier 1 (Structuring Rules) + Tier 2 (Behavioral Z-Score Anomaly) + Tier 3 (Graph Fan-Out & Constrained Cycles).
-- **Full Pipeline Evaluation Time**: 5.148 seconds.
-- **Full Pipeline Throughput**: **9,712.5 transactions / second** (0.103 ms per transaction on a single machine).
+- **Full Pipeline Evaluation Time**: 9.989 seconds.
+- **Full Pipeline Throughput**: **5,005.5 transactions / second** (0.200 ms per transaction on a single machine).
 
 | Detection Layer | Target Typology | Flagged Txns | True Positives (TP) | False Positives (FP) | Precision | Recall | Recall 95% Wilson CI | F1 Score | Runtime |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Tier 1: Rules** | Structuring ($8k–$10k AUD, 48h, min 2) | 2 | 2 | 0 | **100.00%** | **2.22%** | [0.61%, 7.74%] | **0.0435** | 0.009s |
-| **Tier 2: Anomaly** | Behavioral Spike ($Z > 3.0, \ge \$10\text{k}$) | 3 | 2 | 1 | **66.67%** | **2.22%** | [0.61%, 7.74%] | **0.0430** | 0.790s |
-| **Tier 3: Graph** | Fan-Out & Cycles ($\le 48$h, $\le 55\%$) | 14 | 0 | 14 | 0.00% | 0.00% | [0.00%, 4.09%] | 0.0000 | 4.314s |
-| **Combined Suite** | **Full 3-Tier Pipeline (Tiers 1 + 2 + 3)** | **19** | **4** | **15** | **21.05%** | **4.44%** (4/90) | **[1.74%, 10.88%]** | **0.0734** | **5.148s** |
+| **Tier 1: Rules** | Structuring ($8k–$10k AUD, 48h, min 2) | 2 | 2 | 0 | **100.00%** | **2.22%** | [0.61%, 7.74%] | **0.0435** | 0.024s |
+| **Tier 2: Anomaly** | Behavioral Spike ($Z > 3.0, \ge \$10\text{k}$) | 3 | 2 | 1 | **66.67%** | **2.22%** | [0.61%, 7.74%] | **0.0430** | 1.652s |
+| **Tier 3: Graph** | Fan-Out & Cycles ($\le 48$h, $\le 50\%$) | 11 | 0 | 11 | 0.00% | 0.00% | [0.00%, 4.09%] | 0.0000 | 8.252s |
+| **Combined Suite** | **Full 3-Tier Pipeline (Tiers 1 + 2 + 3)** | **16** | **4** | **12** | **25.00%** | **4.44%** (4/90) | **[1.74%, 10.88%]** | **0.0755** | **9.989s** |
 
 ---
 
@@ -280,9 +279,8 @@ cat benchmarks/results/benchmark_report.md
 2. **Sensitivity vs. Specificity Trade-offs in Graph Topology**:
    - Pure topological cycle detection flagged 454 false positives in retail transaction networks due to coincidental counterparty loops.
    - **Strict graph constraints eliminated all false positives, but also reduced recall. A production system requires a trade-off between sensitivity and specificity.**
-   - On the AMLNet dataset, the Tier 3 cycle detector flagged 9 transactions with loosened constraints (48h window, 55% flow variance), but 0 were ground-truth laundering. This reveals that cycle detection on real regulatory data is highly noisy, and requires further domain-specific tuning.
+   - On the AMLNet dataset, the Tier 3 cycle detector matching `backend/detectors/graph_topology.py` (48h window, 50% flow spread) flagged 6 transactions (2 distinct cycles) across 50,000 rows and 3 transactions (1 cycle) on Split B, with 0 ground-truth laundering cases. This reveals that cycle detection on real regulatory data is noisy and requires further domain-specific tuning.
 3. **Parametric Tuning & Statistical Uncertainty on 50/50 Holdout**:
-   - Lowering structuring bounds further to $6,000 on the Split A tuning set achieves **66.67% precision at 9.09% recall** (4 of 44 tuning cases). When evaluated out-of-sample on the Split B holdout set, it achieves **100.00% precision at 4.35% recall** (2 of 46 holdout cases captured; 95% Wilson CI: [1.20%, 14.53%]).
-   - Relaxing the statistical threshold from $Z = 3.0$ to $Z = 2.0$ improves holdout recall to **15.22% at 100.00% precision** (7 of 46 holdout cases captured; 95% Wilson CI: [7.57%, 28.22%]).
-   - The multi-tier hybrid ensemble combining tuned rules, anomaly, and graph traversal on the Split B holdout achieves **75.00% precision at 19.57% recall** (9 of 46 holdout cases captured; **95% Wilson CI: [10.65%, 33.17%]**, F1: 0.3103). Because the holdout sample has only 46 laundering positives, confidence intervals remain wide.
-4. **Single-Machine Full-Pipeline Throughput**: Running the full 3-tier pipeline (**Tier 1 Structuring Rules + Tier 2 Behavioral Anomaly + Tier 3 Graph Fan-Out & Constrained Cycles**) across all 50,000 AMLNet transactions achieves **9,712.5 transactions / second** (5.148s total runtime, 0.103 ms per transaction) in single-machine memory execution. In production enterprise deployments with billions of daily transactions, graph traversals require distributed graph compute clusters (e.g., Neo4j Fabric or Apache Spark GraphX).
+   - Programmatic max-F1 selection on Split A picks Structuring `>= $6,000` (72h window, min 2 txns: 75.00% precision at 13.64% recall on Split A) and Behavioral Anomaly `Z > 1.5` (75.00% precision at 13.64% recall on Split A).
+   - Evaluated blindly on the Split B holdout set, tuned Structuring achieves **100.00% precision at 4.35% recall** (2 of 46 holdout cases; 95% Wilson CI: [1.20%, 14.53%]), tuned Anomaly achieves **90.00% precision at 19.57% recall** (9 of 46 holdout cases; 95% Wilson CI: [10.65%, 33.17%]), and the combined 3-tier ensemble achieves **73.33% precision at 23.91% recall** (11 of 46 holdout cases; **95% Wilson CI: [13.91%, 37.94%]**, F1: 0.3607). Because the holdout sample contains only 46 laundering positives, confidence intervals remain wide.
+4. **Single-Machine Full-Pipeline Throughput**: Running the full 3-tier pipeline (**Tier 1 Structuring Rules + Tier 2 Behavioral Anomaly + Tier 3 Graph Fan-Out & Constrained Cycles**) across all 50,000 AMLNet transactions achieves **5,005.5 transactions / second** (9.989s total runtime, 0.200 ms per transaction) in single-machine memory execution. In production enterprise deployments with billions of daily transactions, graph traversals require distributed graph compute clusters (e.g., Neo4j Fabric or Apache Spark GraphX).
