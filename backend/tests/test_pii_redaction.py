@@ -160,6 +160,86 @@ class TestPIIRedaction:
         assert "<EMAIL_ADDRESS>" in combined_payload, "Expected redacted token <EMAIL_ADDRESS> in prompt payload."
         assert "sar_report" in result, "SAR report was not generated."
 
+    def test_presidio_redacts_unseen_name_absent_from_kyc(self):
+        """
+        Proves Presidio NLP NER catches customer/counterparty names that are NOT
+        present in the KYC database record (e.g., 'John Doe' mentioned only in
+        unstructured transaction/alert text), rather than relying on known_pii lookup.
+        """
+        kyc_name = "Allison Hill"
+        kyc_account = "RCSN00133890838637"
+        unseen_name = "John Doe"
+
+        # 1. Direct mask_pii check: known_pii only lists Allison Hill, NOT John Doe
+        unseen_text = (
+            f"Known subject {kyc_name} ({kyc_account}) wired $9,200 to "
+            f"unseen beneficiary {unseen_name} via intermediary branch."
+        )
+        masked_direct = mask_pii(
+            unseen_text,
+            known_pii={kyc_name: "<PERSON>", kyc_account: "<ACCOUNT_NUMBER>"}
+        )
+        assert "John" not in masked_direct, "LEAK: Unseen first name 'John' was not redacted by Presidio!"
+        assert "Doe" not in masked_direct, "LEAK: Unseen last name 'Doe' was not redacted by Presidio!"
+        assert "Allison" not in masked_direct
+        assert masked_direct.count("<PERSON>") >= 2
+
+        # 2. End-to-End pipeline check: 'John Doe' is absent from KYC profile & user_name
+        mock_alert = {
+            "alert_type": "STRUCTURING",
+            "risk_level": "HIGH",
+            "user_id": "USR_0001",
+            "user_name": kyc_name,
+            "account_number": kyc_account,
+            "amount": 9200.0,
+            "evidence": f"Beneficiary {unseen_name} received split deposits linked to this alert."
+        }
+        mock_profile = {
+            "id": "USR_0001",
+            "name": kyc_name,
+            "email": "allison.hill@enterprisebank.com",
+            "account_number": kyc_account,
+            "created_at": "2024-01-15T09:00:00",
+            "sent_tx_count": 2,
+            "total_sent_volume": 18400.0,
+            "received_tx_count": 0,
+            "total_received_volume": 0.0
+        }
+
+        with patch("agent.investigator.get_session") as mock_session_ctx:
+            mock_session = MagicMock()
+            mock_session_ctx.return_value.__enter__.return_value = mock_session
+            mock_session.run.return_value = [mock_profile]
+
+            gathered = context_gatherer({
+                "alert_data": mock_alert,
+                "graph_context": "",
+                "sar_report": ""
+            })
+
+        captured_messages = []
+
+        class MockLLM:
+            def invoke(self, messages):
+                nonlocal captured_messages
+                captured_messages = messages
+                resp = MagicMock()
+                resp.content = "SAR Summary referencing <PERSON>."
+                return resp
+
+        with patch("agent.investigator.get_robust_llm", return_value=MockLLM()):
+            sar_writer({
+                "alert_data": mock_alert,
+                "graph_context": gathered["graph_context"],
+                "sar_report": ""
+            })
+
+        combined_payload = "\n".join(str(m.content) for m in captured_messages)
+        assert "John" not in combined_payload, "LEAK: Unseen name 'John' reached LLM payload!"
+        assert "Doe" not in combined_payload, "LEAK: Unseen name 'Doe' reached LLM payload!"
+        assert unseen_name not in combined_payload
+        assert "<PERSON>" in combined_payload
+
 
 if __name__ == "__main__":
     pytest.main(["-v", __file__])

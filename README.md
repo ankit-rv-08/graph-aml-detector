@@ -97,9 +97,9 @@ Integrated **Microsoft Presidio** to redact `<PERSON>` and `<ACCOUNT_NUMBER>` be
 
 **Verification**:
 ```bash
-PYTHONPATH=backend backend/venv/bin/pytest -v
+PYTHONPATH=backend backend/venv/bin/pytest -v backend/tests/
 ```
-*Result*: 3 tests passed (unit masking, bracket protection against double-masking, and end-to-end payload leak inspection).
+*Result*: 11 tests passed (unit masking, bracket protection against double-masking, unseen-name Presidio NER redaction absent from KYC DB, end-to-end LLM payload leak inspection, and Tier 1 + Tier 3 detector unit tests).
 
 ---
 
@@ -119,37 +119,36 @@ To prevent hyperparameter overfitting and ensure real out-of-sample validity, th
 ### AMLNet Holdout Performance (Split B - 25,001 Rows)
 
 - **Holdout Scale**: 25,001 transactions (24,955 normal, 46 labeled money laundering cases).
-- **Execution Throughput**: **13,572.7 transactions / second** (0.074 ms per transaction on a single machine).
 
 #### 1. Calibrated Default Thresholds on Holdout
 *(Tier 1: $8k–$10k AUD, 48h, min 2 txns; Tier 2: $Z > 3.0, \ge \$10\text{k}$; Tier 3: Fan-out 5+ in 1h + Cycles $\le 48$h, $\le 55\%$ variance)*
 
-| Detection Layer | Target Typology | Flagged Txns | True Positives (TP) | False Positives (FP) | Precision | Recall | F1 Score | Runtime |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Tier 1: Rules** | Structuring ($8k–$10k AUD, 48h, min 2) | 2 | 2 | 0 | **100.00%** | **4.35%** | **0.0833** | 0.004s |
-| **Tier 2: Anomaly** | Behavioral Spike ($Z > 3.0, \ge \$10\text{k}$) | 2 | 2 | 0 | **100.00%** | **4.35%** | **0.0833** | 0.570s |
-| **Tier 3: Graph** | Fan-Out & Cycles ($\le 48$h, $\le 55\%$) | 3 | 0 | 3 | 0.00% | 0.00% | 0.0000 | 2.527s |
-| **Combined Default** | **Multi-Tier Hybrid Ensemble** | **7** | **4** | **3** | **57.14%** | **8.70%** | **0.1509** | **3.101s** |
+| Detection Layer | Target Typology | Flagged Txns | True Positives (TP) | False Positives (FP) | Precision | Recall | Recall 95% Wilson CI | F1 Score | Runtime |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Tier 1: Rules** | Structuring ($8k–$10k AUD, 48h, min 2) | 2 | 2 | 0 | **100.00%** | **4.35%** | [1.20%, 14.53%] | **0.0833** | 0.003s |
+| **Tier 2: Anomaly** | Behavioral Spike ($Z > 3.0, \ge \$10\text{k}$) | 2 | 2 | 0 | **100.00%** | **4.35%** | [1.20%, 14.53%] | **0.0833** | 0.502s |
+| **Tier 3: Graph** | Fan-Out & Cycles ($\le 48$h, $\le 55\%$) | 3 | 0 | 3 | 0.00% | 0.00% | [0.00%, 7.71%] | 0.0000 | 3.847s |
+| **Combined Default** | **Multi-Tier Hybrid Ensemble** | **7** | **4** | **3** | **57.14%** | **8.70%** (4/46) | **[3.43%, 20.32%]** | **0.1509** | **4.352s** |
 
-*Per-Typology Recall on Holdout (Default Suite)*:
-- **Structuring**: **25.00%** (2/8 detected)
-- **Layering**: **2.86%** (1/35 detected)
-- **Integration**: **33.33%** (1/3 detected)
+*Per-Typology Recall on Holdout (Default Suite, with 95% Wilson CIs)*:
+- **Structuring**: **25.00%** (2/8 detected; 95% Wilson CI: [7.15%, 59.07%])
+- **Layering**: **2.86%** (1/35 detected; 95% Wilson CI: [0.51%, 14.53%])
+- **Integration**: **33.33%** (1/3 detected; 95% Wilson CI: [6.15%, 79.23%])
 
 #### 2. Tuned Parameters on Holdout (Selected on Split A)
 *(Structuring: $6k–$10k, 48h, min 2 txns; Anomaly: $Z > 2.0, \ge \$10\text{k}$; Cycles: $\le 48$h, $\le 55\%$)*
 
-| Detection Layer | Target Typology | Flagged Txns | True Positives (TP) | False Positives (FP) | Precision | Recall | F1 Score |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Tier 1: Rules (Tuned)** | Structuring ($6k–$10k, 48h, min 2) | 2 | 2 | 0 | **100.00%** | **4.35%** | **0.0833** |
-| **Tier 2: Anomaly (Tuned)** | Behavioral Spike ($Z > 2.0, \ge \$10\text{k}$) | 7 | 7 | 0 | **100.00%** | **15.22%** | **0.2642** |
-| **Tier 3: Graph** | Fan-Out & Cycles ($\le 48$h, $\le 55\%$) | 3 | 0 | 3 | 0.00% | 0.00% | 0.0000 |
-| **Combined Tuned Suite** | **Multi-Tier Hybrid Ensemble** | **12** | **9** | **3** | **75.00%** | **19.57%** | **0.3103** |
+| Detection Layer | Target Typology | Flagged Txns | True Positives (TP) | False Positives (FP) | Precision | Recall | Recall 95% Wilson CI | F1 Score |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Tier 1: Rules (Tuned)** | Structuring ($6k–$10k, 48h, min 2) | 2 | 2 | 0 | **100.00%** | **4.35%** | [1.20%, 14.53%] | **0.0833** |
+| **Tier 2: Anomaly (Tuned)** | Behavioral Spike ($Z > 2.0, \ge \$10\text{k}$) | 7 | 7 | 0 | **100.00%** | **15.22%** | [7.57%, 28.22%] | **0.2642** |
+| **Tier 3: Graph** | Fan-Out & Cycles ($\le 48$h, $\le 55\%$) | 3 | 0 | 3 | 0.00% | 0.00% | [0.00%, 7.71%] | 0.0000 |
+| **Combined Tuned Suite** | **Multi-Tier Hybrid Ensemble** | **12** | **9** | **3** | **75.00%** | **19.57%** (9/46) | **[10.65%, 33.17%]** | **0.3103** |
 
-*Per-Typology Recall on Holdout (Tuned Suite)*:
-- **Structuring**: **25.00%** (2/8 detected)
-- **Layering**: **14.29%** (5/35 detected)
-- **Integration**: **66.67%** (2/3 detected)
+*Per-Typology Recall on Holdout (Tuned Suite, with 95% Wilson CIs)*:
+- **Structuring**: **25.00%** (2/8 detected; 95% Wilson CI: [7.15%, 59.07%])
+- **Layering**: **14.29%** (5/35 detected; 95% Wilson CI: [6.26%, 29.38%])
+- **Integration**: **66.67%** (2/3 detected; 95% Wilson CI: [20.77%, 93.85%])
 
 ---
 
@@ -166,36 +165,37 @@ To establish operational balance:
 
 ---
 
-### Reference: Full 50,000-Row Dataset Metrics (Calibrated Pipeline)
+### Reference: Full 50,000-Row Pipeline Metrics (Tiers 1 + 2 + 3)
 - **Dataset Scale**: 50,000 transactions (49,910 normal, 90 labeled money laundering cases).
 - **Source**: Zenodo Record [16736515](https://zenodo.org/records/16736515) (AUSTRAC-compliant multi-agent behavioral dataset).
-- **Total Ingestion & Evaluation Time**: 11.234 seconds.
-- **Throughput**: **4,450.8 transactions / second** (0.225 ms per transaction).
+- **Tiers Included in Pipeline Throughput**: Tier 1 (Structuring Rules) + Tier 2 (Behavioral Z-Score Anomaly) + Tier 3 (Graph Fan-Out & Constrained Cycles).
+- **Full Pipeline Evaluation Time**: 5.148 seconds.
+- **Full Pipeline Throughput**: **9,712.5 transactions / second** (0.103 ms per transaction on a single machine).
 
-| Detection Layer | Target Typology | Flagged Txns | True Positives (TP) | False Positives (FP) | Precision | Recall | F1 Score | Runtime |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Tier 1: Rules** | Structuring ($8k–$10k AUD, 48h, min 2) | 2 | 2 | 0 | **100.00%** | **2.22%** | **0.0435** | 0.007s |
-| **Tier 2: Anomaly** | Behavioral Spike ($Z > 3.0, \ge \$10\text{k}$) | 3 | 2 | 1 | **66.67%** | **2.22%** | **0.0430** | 1.306s |
-| **Tier 3: Graph** | Fan-Out & Cycles ($\le 48$h, $\le 55\%$) | 14 | 0 | 14 | 0.00% | 0.00% | 0.0000 | 1.942s |
-| **Combined Suite** | **Multi-Tier Hybrid Ensemble** | **19** | **4** | **15** | **21.05%** | **4.44%** | **0.0734** | **11.234s** |
+| Detection Layer | Target Typology | Flagged Txns | True Positives (TP) | False Positives (FP) | Precision | Recall | Recall 95% Wilson CI | F1 Score | Runtime |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Tier 1: Rules** | Structuring ($8k–$10k AUD, 48h, min 2) | 2 | 2 | 0 | **100.00%** | **2.22%** | [0.61%, 7.74%] | **0.0435** | 0.009s |
+| **Tier 2: Anomaly** | Behavioral Spike ($Z > 3.0, \ge \$10\text{k}$) | 3 | 2 | 1 | **66.67%** | **2.22%** | [0.61%, 7.74%] | **0.0430** | 0.790s |
+| **Tier 3: Graph** | Fan-Out & Cycles ($\le 48$h, $\le 55\%$) | 14 | 0 | 14 | 0.00% | 0.00% | [0.00%, 4.09%] | 0.0000 | 4.314s |
+| **Combined Suite** | **Full 3-Tier Pipeline (Tiers 1 + 2 + 3)** | **19** | **4** | **15** | **21.05%** | **4.44%** (4/90) | **[1.74%, 10.88%]** | **0.0734** | **5.148s** |
 
 ---
 
 ## Injected Pattern Detection (Synthetic Baseline - Not a Benchmark)
 
-This proves the pipeline works end-to-end, but is not a real-world benchmark.
+This end-to-end smoke test verifies pipeline wiring against planted data and is not a real-world benchmark or measure of detection accuracy.
 
 - **Environment**: 100 Users, 526 Transactions in Neo4j AuraDB seeded via `backend/seed_data.py`.
-- **Purpose**: Verifies that every layer of the detection, context extraction, and AI SAR generation pipeline successfully catches planted typologies.
-- **Injected Pattern Detection Rate (Recall)**: **100% (4 / 4)**
+- **Purpose**: Verifies that every layer of the detection, context extraction, and AI SAR generation pipeline fires on planted typologies.
+- **Injected Patterns Verified**: **4 / 4**
 - **False Positives on Synthetic Baseline**: **0**
 
 | Injected Typology | Planted Entity / Mechanics | Detector Tier | Result |
 | :--- | :--- | :--- | :---: |
-| **Structuring Ring** | Allison Hill (`USR_0001`): 4 smurfing txns @ $9,500 in 48h | Tier 1 (Rules) | **DETECTED (100%)** |
-| **Behavioral Spike** | Bobby Williams MD (`USR_0036`): $25,000 spike vs $1,710 mean ($Z=3.75$) | Tier 2 (Anomaly) | **DETECTED (100%)** |
-| **Mule Fan-Out** | Curtis Johnson (`USR_0021`): $40,000 dispersed to 8 mules in 1h | Tier 3 (Graph) | **DETECTED (100%)** |
-| **Circular Layering Loop** | `USR_0013` $\to$ `USR_0011` $\to$ `USR_0012` $\to$ `USR_0013`: $147,700 3-hop closed loop | Tier 3 (Graph) | **DETECTED (100%)** |
+| **Structuring Ring** | Allison Hill (`USR_0001`): 4 smurfing txns @ $9,500 in 48h | Tier 1 (Rules) | **DETECTED** |
+| **Behavioral Spike** | Bobby Williams MD (`USR_0036`): $25,000 spike vs $1,710 mean ($Z=3.75$) | Tier 2 (Anomaly) | **DETECTED** |
+| **Mule Fan-Out** | Curtis Johnson (`USR_0021`): $40,000 dispersed to 8 mules in 1h | Tier 3 (Graph) | **DETECTED** |
+| **Circular Layering Loop** | `USR_0013` $\to$ `USR_0011` $\to$ `USR_0012` $\to$ `USR_0013`: $147,700 3-hop closed loop | Tier 3 (Graph) | **DETECTED** |
 
 ---
 
@@ -281,8 +281,8 @@ cat benchmarks/results/benchmark_report.md
    - Pure topological cycle detection flagged 454 false positives in retail transaction networks due to coincidental counterparty loops.
    - **Strict graph constraints eliminated all false positives, but also reduced recall. A production system requires a trade-off between sensitivity and specificity.**
    - On the AMLNet dataset, the Tier 3 cycle detector flagged 9 transactions with loosened constraints (48h window, 55% flow variance), but 0 were ground-truth laundering. This reveals that cycle detection on real regulatory data is highly noisy, and requires further domain-specific tuning.
-3. **Parametric Tuning on 50/50 Holdout**:
-   - Lowering structuring bounds further to $6,000 on the Split A tuning set achieves **66.67% precision at 9.09% recall** (4 of 44 tuning cases). When evaluated out-of-sample on the Split B holdout set, it achieves **100.00% precision at 4.35% recall** (2 of 46 holdout cases captured).
-   - Relaxing the statistical threshold from $Z = 3.0$ to $Z = 2.0$ improves holdout recall to **15.22% at 100.00% precision** (7 of 46 holdout cases captured).
-   - The multi-tier hybrid ensemble combining both tuned rules, anomaly, and graph traversal on the Split B holdout achieves **75.00% precision at 19.57% recall** (9 of 46 holdout cases captured, F1: 0.3103).
-4. **Single-Machine Throughput**: GraphAML achieves **13,572.7 transactions / second** (0.074 ms per transaction) single-threaded memory throughput on the 25k holdout partition. In production enterprise deployments with billions of daily transactions, graph traversals require distributed graph compute clusters (e.g., Neo4j Fabric or Apache Spark GraphX).
+3. **Parametric Tuning & Statistical Uncertainty on 50/50 Holdout**:
+   - Lowering structuring bounds further to $6,000 on the Split A tuning set achieves **66.67% precision at 9.09% recall** (4 of 44 tuning cases). When evaluated out-of-sample on the Split B holdout set, it achieves **100.00% precision at 4.35% recall** (2 of 46 holdout cases captured; 95% Wilson CI: [1.20%, 14.53%]).
+   - Relaxing the statistical threshold from $Z = 3.0$ to $Z = 2.0$ improves holdout recall to **15.22% at 100.00% precision** (7 of 46 holdout cases captured; 95% Wilson CI: [7.57%, 28.22%]).
+   - The multi-tier hybrid ensemble combining tuned rules, anomaly, and graph traversal on the Split B holdout achieves **75.00% precision at 19.57% recall** (9 of 46 holdout cases captured; **95% Wilson CI: [10.65%, 33.17%]**, F1: 0.3103). Because the holdout sample has only 46 laundering positives, confidence intervals remain wide.
+4. **Single-Machine Full-Pipeline Throughput**: Running the full 3-tier pipeline (**Tier 1 Structuring Rules + Tier 2 Behavioral Anomaly + Tier 3 Graph Fan-Out & Constrained Cycles**) across all 50,000 AMLNet transactions achieves **9,712.5 transactions / second** (5.148s total runtime, 0.103 ms per transaction) in single-machine memory execution. In production enterprise deployments with billions of daily transactions, graph traversals require distributed graph compute clusters (e.g., Neo4j Fabric or Apache Spark GraphX).

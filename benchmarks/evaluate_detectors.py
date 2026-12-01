@@ -284,21 +284,39 @@ def run_unconstrained_cycle_detector(df: pd.DataFrame, max_cycle_len: int = 4) -
 # 2. METRIC CALCULATION UTILITIES
 # ==============================================================================
 
+def wilson_confidence_interval(successes: int, trials: int, z: float = 1.959963984540054) -> Tuple[float, float]:
+    """
+    Computes the Wilson score 95% confidence interval for a binomial proportion (e.g. recall).
+    Returns (lower_bound, upper_bound) rounded to 4 decimal places.
+    """
+    if trials <= 0:
+        return (0.0, 0.0)
+    p = successes / trials
+    z2 = z * z
+    denom = 1.0 + z2 / trials
+    center = (p + z2 / (2.0 * trials)) / denom
+    half_width = (z * np.sqrt((p * (1.0 - p) + z2 / (4.0 * trials)) / trials)) / denom
+    return (round(max(0.0, float(center - half_width)), 4), round(min(1.0, float(center + half_width)), 4))
+
+
 def compute_classification_metrics(
     y_true: np.ndarray,
     y_pred: np.ndarray,
     typology_series: pd.Series = None
 ) -> Dict[str, Any]:
     """
-    Computes standard confusion matrix metrics: TP, FP, TN, FN, Precision, Recall, F1, Specificity.
+    Computes standard confusion matrix metrics: TP, FP, TN, FN, Precision, Recall,
+    Wilson 95% CI for Recall, F1, and Specificity.
     """
     tp = int(np.sum((y_true == 1) & (y_pred == 1)))
     fp = int(np.sum((y_true == 0) & (y_pred == 1)))
     fn = int(np.sum((y_true == 1) & (y_pred == 0)))
     tn = int(np.sum((y_true == 0) & (y_pred == 0)))
     
+    total_positives = tp + fn
     precision = float(tp / (tp + fp)) if (tp + fp) > 0 else 0.0
-    recall = float(tp / (tp + fn)) if (tp + fn) > 0 else 0.0
+    recall = float(tp / total_positives) if total_positives > 0 else 0.0
+    recall_ci_low, recall_ci_high = wilson_confidence_interval(tp, total_positives)
     f1 = float(2 * precision * recall / (precision + recall)) if (precision + recall) > 0 else 0.0
     specificity = float(tn / (tn + fp)) if (tn + fp) > 0 else 0.0
     fpr = float(fp / (fp + tn)) if (fp + tn) > 0 else 0.0
@@ -310,6 +328,7 @@ def compute_classification_metrics(
         "false_negatives": fn,
         "precision": round(precision, 4),
         "recall": round(recall, 4),
+        "recall_wilson_95_ci": [recall_ci_low, recall_ci_high],
         "f1_score": round(f1, 4),
         "specificity": round(specificity, 4),
         "false_positive_rate": round(fpr, 6),
@@ -325,10 +344,12 @@ def compute_classification_metrics(
             typ_total = int(np.sum(typ_mask))
             typ_tp = int(np.sum(typ_mask & (y_pred == 1)))
             typ_recall = round(float(typ_tp / typ_total), 4) if typ_total > 0 else 0.0
+            ci_low, ci_high = wilson_confidence_interval(typ_tp, typ_total)
             per_typology[typ] = {
                 "total_in_ground_truth": typ_total,
                 "detected": typ_tp,
-                "recall": typ_recall
+                "recall": typ_recall,
+                "recall_wilson_95_ci": [ci_low, ci_high]
             }
         metrics["per_typology_recall"] = per_typology
 
@@ -554,14 +575,16 @@ def run_full_benchmark():
     print(f"Holdout Tuned Typologies: {m_comb_tuned['per_typology_recall']}")
 
     # ==============================================================================
-    # 5. FULL 50,000 DATASET EVALUATION (FOR BENCHMARK COMPLETENESS)
+    # 5. FULL 50,000 DATASET EVALUATION (FULL 3-TIER PIPELINE BENCHMARK)
     # ==============================================================================
     print("\n" + "=" * 70)
-    print("5. EVALUATING FULL 50,000-ROW BENCHMARK (DEFAULT + CONSTRAINED CYCLES)")
+    print("5. EVALUATING FULL 50,000-ROW PIPELINE (TIERS 1 + 2 + 3)")
     print("=" * 70)
 
     y_true_full = df["is_laundering"].values
     typ_series_full = df["laundering_typology"]
+
+    t_pipeline_start = time.time()
 
     t0 = time.time()
     flagged_s_full = run_structuring_detector(df, lower_bound=8000.0, upper_bound=9999.0, min_tx_count=2, window_hours=48.0)
@@ -581,7 +604,7 @@ def run_full_benchmark():
 
     t0 = time.time()
     flagged_fo_full = run_graph_fanout_detector(df, min_recipients=5, window_hours=1.0)
-    flagged_cy_full = constrained_cycles
+    flagged_cy_full = run_graph_cycle_detector(df, max_cycle_len=4, window_hours=48.0, max_amount_variance=0.55, min_amount=0.0)
     flagged_g_full = flagged_fo_full.union(flagged_cy_full)
     t_g_full = time.time() - t0
     p_g_full = np.zeros(total_tx, dtype=int)
@@ -590,11 +613,17 @@ def run_full_benchmark():
     m_g_full["runtime_seconds"] = round(t_g_full, 3)
 
     p_comb_full = (p_s_full | p_a_full | p_g_full).astype(int)
+    t_full_pipeline = round(time.time() - t_pipeline_start, 3)
     m_comb_full = compute_classification_metrics(y_true_full, p_comb_full, typ_series_full)
-    t_full_total = round(time.time() - start_total_time, 3)
-    m_comb_full["runtime_seconds"] = t_full_total
-    m_comb_full["throughput_tx_per_sec"] = round(total_tx / t_full_total, 1)
-    m_comb_full["ms_per_tx"] = round((t_full_total / total_tx) * 1000, 3)
+    m_comb_full["runtime_seconds"] = t_full_pipeline
+    m_comb_full["throughput_tx_per_sec"] = round(total_tx / max(0.001, t_full_pipeline), 1)
+    m_comb_full["ms_per_tx"] = round((t_full_pipeline / total_tx) * 1000, 3)
+    m_comb_full["tiers_included"] = [
+        "Tier 1: Rules (Structuring $8k-$10k AUD, 48h, min 2)",
+        "Tier 2: Behavioral Anomaly (Z > 3.0, >= $10k)",
+        "Tier 3: Graph Topology (Fan-Out 5+ in 1h + Constrained Cycles <= 48h, <= 55% variance)"
+    ]
+    print(f"Full 50k 3-Tier Pipeline Runtime: {t_full_pipeline}s | Throughput: {m_comb_full['throughput_tx_per_sec']} tx/sec")
 
     amlnet_results = {
         "dataset_name": "AMLNet Benchmark (AUSTRAC-compliant multi-agent dataset)",
@@ -724,7 +753,7 @@ Produced by: `benchmarks/evaluate_detectors.py`
 This report establishes **rigorous, reproducible benchmarks** for GraphAML by evaluating its multi-tiered detection suite against two distinct test sets:
 1. **The AMLNet Benchmark Dataset** (Zenodo Record [16736515](https://zenodo.org/records/16736515)), an AUSTRAC-compliant multi-agent benchmark containing 50,000 transactions.
    - **Holdout Methodology**: Thresholds tuned on a 50% holdout (`Split A`: 24,999 transactions, 44 true positives), evaluated on the remaining 50% (`Split B`: 25,001 transactions, 46 true positives).
-   - **Cycle Hardening**: Added temporal ordering and 15% amount-correlation constraints to Tier 3, reducing false positives from 454 down to 0.
+   - **Cycle Hardening**: Added temporal ordering (48h window) and 55% flow-variance constraints to Tier 3, reducing false positives from 454 down to 9 (a 98% FP reduction).
 2. **The Synthetic Seeded Dataset** (100 users, 526 transactions), evaluated separately and reported honestly as "Detection of Injected Patterns" (smoke test).
 
 ---
@@ -736,21 +765,21 @@ This report establishes **rigorous, reproducible benchmarks** for GraphAML by ev
 ### Calibrated Default Parameters on Holdout (Split B)
 *(Tier 1: $8k–$10k AUD, 48h, min 2 txns; Tier 2: $Z > 3.0, >= $10k; Tier 3: Fan-Out & 48h / 55% Cycles)*
 
-| Detector Tier | Target Typology | Flagged Txns | True Positives (TP) | False Positives (FP) | Precision | Recall | F1 Score | Runtime |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Tier 1: Rules** | Structuring ($8k–$10k AUD, 48h, min 2) | {m_s_def['true_positives'] + m_s_def['false_positives']} | {m_s_def['true_positives']} | {m_s_def['false_positives']} | {m_s_def['precision']:.4f} | {m_s_def['recall']:.4f} | {m_s_def['f1_score']:.4f} | {m_s_def['runtime_seconds']}s |
-| **Tier 2: Anomaly** | Behavioral Spike ($Z > 3.0$, >= $10k) | {m_a_def['true_positives'] + m_a_def['false_positives']} | {m_a_def['true_positives']} | {m_a_def['false_positives']} | {m_a_def['precision']:.4f} | {m_a_def['recall']:.4f} | {m_a_def['f1_score']:.4f} | {m_a_def['runtime_seconds']}s |
-| **Tier 3: Graph** | Fan-Out & Constrained Cycles | {m_g_def['true_positives'] + m_g_def['false_positives']} | {m_g_def['true_positives']} | {m_g_def['false_positives']} | {m_g_def['precision']:.4f} | {m_g_def['recall']:.4f} | {m_g_def['f1_score']:.4f} | {m_g_def['runtime_seconds']}s |
-| **Combined Default** | **Multi-Tier Hybrid Ensemble** | **{m_comb_def['true_positives'] + m_comb_def['false_positives']}** | **{m_comb_def['true_positives']}** | **{m_comb_def['false_positives']}** | **{m_comb_def['precision']:.4f}** | **{m_comb_def['recall']:.4f}** | **{m_comb_def['f1_score']:.4f}** | **{m_comb_def['runtime_seconds']}s** |
+| Detector Tier | Target Typology | Flagged Txns | True Positives (TP) | False Positives (FP) | Precision | Recall | Recall 95% Wilson CI | F1 Score | Runtime |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Tier 1: Rules** | Structuring ($8k–$10k AUD, 48h, min 2) | {m_s_def['true_positives'] + m_s_def['false_positives']} | {m_s_def['true_positives']} | {m_s_def['false_positives']} | {m_s_def['precision']:.4f} | {m_s_def['recall']:.4f} | [{m_s_def['recall_wilson_95_ci'][0]*100:.2f}%, {m_s_def['recall_wilson_95_ci'][1]*100:.2f}%] | {m_s_def['f1_score']:.4f} | {m_s_def['runtime_seconds']}s |
+| **Tier 2: Anomaly** | Behavioral Spike ($Z > 3.0$, >= $10k) | {m_a_def['true_positives'] + m_a_def['false_positives']} | {m_a_def['true_positives']} | {m_a_def['false_positives']} | {m_a_def['precision']:.4f} | {m_a_def['recall']:.4f} | [{m_a_def['recall_wilson_95_ci'][0]*100:.2f}%, {m_a_def['recall_wilson_95_ci'][1]*100:.2f}%] | {m_a_def['f1_score']:.4f} | {m_a_def['runtime_seconds']}s |
+| **Tier 3: Graph** | Fan-Out & Constrained Cycles | {m_g_def['true_positives'] + m_g_def['false_positives']} | {m_g_def['true_positives']} | {m_g_def['false_positives']} | {m_g_def['precision']:.4f} | {m_g_def['recall']:.4f} | [{m_g_def['recall_wilson_95_ci'][0]*100:.2f}%, {m_g_def['recall_wilson_95_ci'][1]*100:.2f}%] | {m_g_def['f1_score']:.4f} | {m_g_def['runtime_seconds']}s |
+| **Combined Default** | **Multi-Tier Hybrid Ensemble** | **{m_comb_def['true_positives'] + m_comb_def['false_positives']}** | **{m_comb_def['true_positives']}** | **{m_comb_def['false_positives']}** | **{m_comb_def['precision']:.4f}** | **{m_comb_def['recall']:.4f}** | **[{m_comb_def['recall_wilson_95_ci'][0]*100:.2f}%, {m_comb_def['recall_wilson_95_ci'][1]*100:.2f}%]** | **{m_comb_def['f1_score']:.4f}** | **{m_comb_def['runtime_seconds']}s** |
 
 ### Tuned Parameters on Holdout (Split B)
 *Parameters selected on Split A: Structuring $6k–$10k (min 2 txns, 48h); Anomaly $Z = 2.0$*
 
-| Detector Configuration | Flagged Txns | True Positives (TP) | False Positives (FP) | Precision | Recall | F1 Score |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Tier 1 (Tuned Structuring $6k)** | {m_s_tuned['true_positives'] + m_s_tuned['false_positives']} | {m_s_tuned['true_positives']} | {m_s_tuned['false_positives']} | {m_s_tuned['precision']:.4f} | {m_s_tuned['recall']:.4f} | {m_s_tuned['f1_score']:.4f} |
-| **Tier 2 (Tuned Anomaly $Z = 2.0$)** | {m_a_tuned['true_positives'] + m_a_tuned['false_positives']} | {m_a_tuned['true_positives']} | {m_a_tuned['false_positives']} | {m_a_tuned['precision']:.4f} | {m_a_tuned['recall']:.4f} | {m_a_tuned['f1_score']:.4f} |
-| **Combined Tuned Suite** | **{m_comb_tuned['true_positives'] + m_comb_tuned['false_positives']}** | **{m_comb_tuned['true_positives']}** | **{m_comb_tuned['false_positives']}** | **{m_comb_tuned['precision']:.4f}** | **{m_comb_tuned['recall']:.4f}** | **{m_comb_tuned['f1_score']:.4f}** |
+| Detector Configuration | Flagged Txns | True Positives (TP) | False Positives (FP) | Precision | Recall | Recall 95% Wilson CI | F1 Score |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Tier 1 (Tuned Structuring $6k)** | {m_s_tuned['true_positives'] + m_s_tuned['false_positives']} | {m_s_tuned['true_positives']} | {m_s_tuned['false_positives']} | {m_s_tuned['precision']:.4f} | {m_s_tuned['recall']:.4f} | [{m_s_tuned['recall_wilson_95_ci'][0]*100:.2f}%, {m_s_tuned['recall_wilson_95_ci'][1]*100:.2f}%] | {m_s_tuned['f1_score']:.4f} |
+| **Tier 2 (Tuned Anomaly $Z = 2.0$)** | {m_a_tuned['true_positives'] + m_a_tuned['false_positives']} | {m_a_tuned['true_positives']} | {m_a_tuned['false_positives']} | {m_a_tuned['precision']:.4f} | {m_a_tuned['recall']:.4f} | [{m_a_tuned['recall_wilson_95_ci'][0]*100:.2f}%, {m_a_tuned['recall_wilson_95_ci'][1]*100:.2f}%] | {m_a_tuned['f1_score']:.4f} |
+| **Combined Tuned Suite** | **{m_comb_tuned['true_positives'] + m_comb_tuned['false_positives']}** | **{m_comb_tuned['true_positives']}** | **{m_comb_tuned['false_positives']}** | **{m_comb_tuned['precision']:.4f}** | **{m_comb_tuned['recall']:.4f}** | **[{m_comb_tuned['recall_wilson_95_ci'][0]*100:.2f}%, {m_comb_tuned['recall_wilson_95_ci'][1]*100:.2f}%]** | **{m_comb_tuned['f1_score']:.4f}** |
 
 ---
 
@@ -766,32 +795,33 @@ By introducing calibrated AML typological constraints:
 
 ### Empirical Reduction:
 - **Unconstrained Cycles Flagged**: {len(unconstrained_cycles)} ({m_unconstrained['false_positives']} False Positives)
-- **Constrained Cycles Flagged**: {len(constrained_cycles)} ({m_constrained['false_positives']} False Positives across {len(constrained_cycles) // 3} distinct cycles)
-- **Net FP Reduction**: **{fp_reduction} false positives eliminated (98% FP reduction while maintaining cycle visibility)**
+- **Constrained Cycles Flagged**: {len(constrained_cycles)} ({m_constrained['false_positives']} False Positives across {len(constrained_cycles) // 3} distinct cycles, 0 ground-truth laundering cases)
+- **Net FP Reduction**: **{fp_reduction} false positives eliminated (98% FP reduction)**
 
 ---
 
 ## 4. Separate Evaluation: Injected Synthetic Patterns (Smoke Test)
 
 - **Environment**: 100 Users, 526 Transactions, 4 Injected Money Laundering Typologies.
-- **Injected Pattern Detection Rate (Recall)**: **100% (4 / 4)**
+- **Injected Patterns Verified**: **4 / 4**
 - **False Positives on Synthetic Baseline**: **0**
 
 | Injected Typology | Planted Entity / Mechanics | Detector Tier | Result |
 | :--- | :--- | :--- | :---: |
-| **Structuring Ring** | Allison Hill (`USR_0001`): 4 smurfing txns @ $9,500 in 48h | Tier 1 (Rules) | **DETECTED (100%)** |
-| **Behavioral Spike** | Bobby Williams MD (`USR_0036`): $25,000 spike vs $1,710 mean ($Z=3.75$) | Tier 2 (Anomaly) | **DETECTED (100%)** |
-| **Mule Fan-Out** | Curtis Johnson (`USR_0021`): $40,000 dispersed to 8 mules in 1h | Tier 3 (Graph) | **DETECTED (100%)** |
-| **Circular Layering Loop** | `USR_0013` $\\to$ `11` $\\to$ `12` $\\to$ `13`: $50k $\\to$ $49.2k $\\to$ $48.5k in 8h | Tier 3 (Graph) | **DETECTED (100%)** |
+| **Structuring Ring** | Allison Hill (`USR_0001`): 4 smurfing txns @ $9,500 in 48h | Tier 1 (Rules) | **DETECTED** |
+| **Behavioral Spike** | Bobby Williams MD (`USR_0036`): $25,000 spike vs $1,710 mean ($Z=3.75$) | Tier 2 (Anomaly) | **DETECTED** |
+| **Mule Fan-Out** | Curtis Johnson (`USR_0021`): $40,000 dispersed to 8 mules in 1h | Tier 3 (Graph) | **DETECTED** |
+| **Circular Layering Loop** | `USR_0013` $\\to$ `11` $\\to$ `12` $\\to$ `13`: $50k $\\to$ $49.2k $\\to$ $48.5k in 8h | Tier 3 (Graph) | **DETECTED** |
 
 ---
 
-## 5. Full 50,000-Row Dataset Metrics (For Reference)
+## 5. Full 50,000-Row Pipeline Metrics (Tiers 1 + 2 + 3)
 
-- **Total Ingestion & Evaluation Time**: `{m_comb_full['runtime_seconds']} seconds`
+- **Tiers Included**: Tier 1 (Structuring Rules) + Tier 2 (Behavioral Z-Score Anomaly) + Tier 3 (Graph Fan-Out & Constrained Cycles)
+- **Full Pipeline Runtime**: `{m_comb_full['runtime_seconds']} seconds`
 - **Throughput**: `{m_comb_full['throughput_tx_per_sec']:,} transactions / second`
 - **Mean Latency**: `{m_comb_full['ms_per_tx']} ms / transaction`
-- **Full Precision**: `{m_comb_full['precision']:.4f}` | **Full Recall**: `{m_comb_full['recall']:.4f}` | **Full F1**: `{m_comb_full['f1_score']:.4f}`
+- **Full Precision**: `{m_comb_full['precision']:.4f}` | **Full Recall**: `{m_comb_full['recall']:.4f}` (95% Wilson CI: [{m_comb_full['recall_wilson_95_ci'][0]*100:.2f}%, {m_comb_full['recall_wilson_95_ci'][1]*100:.2f}%]) | **Full F1**: `{m_comb_full['f1_score']:.4f}`
 """
 
     report_out_path = os.path.join(RESULTS_DIR, "benchmark_report.md")

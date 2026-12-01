@@ -15,13 +15,13 @@
       "flagged_count": 455,
       "true_positives": 1,
       "false_positives": 454,
-      "runtime_seconds": 6.272
+      "runtime_seconds": 2.875
     },
     "constrained_cycle_detector": {
       "flagged_count": 9,
       "true_positives": 0,
       "false_positives": 9,
-      "runtime_seconds": 2.352,
+      "runtime_seconds": 2.899,
       "constraints_applied": [
         "Temporal progression (t1 <= t2 <= t3)",
         "Cycle duration window <= 48 hours",
@@ -42,6 +42,10 @@
         "false_negatives": 44,
         "precision": 1.0,
         "recall": 0.0435,
+        "recall_wilson_95_ci": [
+          0.012,
+          0.1453
+        ],
         "f1_score": 0.0833,
         "specificity": 1.0,
         "false_positive_rate": 0.0,
@@ -52,20 +56,32 @@
           "structuring": {
             "total_in_ground_truth": 8,
             "detected": 2,
-            "recall": 0.25
+            "recall": 0.25,
+            "recall_wilson_95_ci": [
+              0.0715,
+              0.5907
+            ]
           },
           "layering": {
             "total_in_ground_truth": 35,
             "detected": 0,
-            "recall": 0.0
+            "recall": 0.0,
+            "recall_wilson_95_ci": [
+              0.0,
+              0.0989
+            ]
           },
           "integration": {
             "total_in_ground_truth": 3,
             "detected": 0,
-            "recall": 0.0
+            "recall": 0.0,
+            "recall_wilson_95_ci": [
+              0.0,
+              0.5615
+            ]
           }
         },
-        "runtime_seconds": 0.004
+        "runtime_seconds": 0.003
       },
       "tier_2_behavioral_anomaly": {
         "true_positives": 2,
@@ -74,6 +90,10 @@
         "false_negatives": 44,
         "precision": 1.0,
         "recall": 0.0435,
+        "recall_wilson_95_ci": [
+          0.012,
+          0.1453
+        ],
         "f1_score": 0.0833,
         "specificity": 1.0,
         "false_positive_rate": 0.0,
@@ -84,20 +104,32 @@
           "structuring": {
             "total_in_ground_truth": 8,
             "detected": 0,
-            "recall": 0.0
+            "recall": 0.0,
+            "recall_wilson_95_ci": [
+              0.0,
+              0.3244
+            ]
           },
           "layering": {
             "total_in_ground_truth": 35,
             "detected": 1,
-            "recall": 0.0286
+            "recall": 0.0286,
+            "recall_wilson_95_ci": [
+              0.0051,
+              0.1453
+            ]
           },
           "integration": {
             "total_in_ground_truth": 3,
             "detected": 1,
-            "recall": 0.3333
+            "recall": 0.3333,
+            "recall_wilson_95_ci": [
+              0.0615,
+              0.7923
+            ]
           }
         },
-        "runtime_seconds": 0.57
+        "runtime_seconds": 0.502
       },
       "tier_3_graph_topology": {
         "true_positives": 0,
@@ -106,6 +138,10 @@
         "false_negatives": 46,
         "precision": 0.0,
         "recall": 0.0,
+        "recall_wilson_95_ci": [
+          0.0,
+          0.0771
+        ],
         "f1_score": 0.0,
         "specificity": 0.9999,
         "false_positive_rate": 0.00012,
@@ -116,20 +152,32 @@
           "structuring": {
             "total_in_ground_truth": 8,
             "detected": 0,
-            "recall": 0.0
+            "recall": 0.0,
+            "recall_wilson_95_ci": [
+              0.0,
+              0.3244
+            ]
           },
           "layering": {
             "total_in_ground_truth": 35,
             "detected": 0,
-            "recall": 0.0
+            "recall": 0.0,
+            "recall_wilson_95_ci": [
+              0.0,
+              0.0989
+            ]
           },
           "integration": {
             "total_in_ground_truth": 3,
             "detected": 0,
-            "recall": 0.0
+            "recall": 0.0,
+            "recall_wilson_95_ci": [
+              0.0,
+              0.5615
+            ]
           }
         },
-        "runtime_seconds": 2.527
+        "runtime_seconds": 3.847
       },
       "hybrid_combined_suite": {
         "true_positives": 4,
@@ -138,6 +186,10 @@
         "false_negatives": 42,
         "precision": 0.5714,
         "recall": 0.087,
+        "recall_wilson_95_ci": [
+          0.0343,
+          0.2032
+        ],
         "f1_score": 0.1509,
         "specificity": 0.9999,
         "false_positive_rate": 0.00012,
@@ -148,22 +200,34 @@
           "structuring": {
             "total_in_ground_truth": 8,
             "detected": 2,
-            "recall": 0.25
+            "recall": 0.25,
+            "recall_wilson_95_ci": [
+              0.0715,
+              0.5907
+            ]
           },
           "layering": {
             "total_in_ground_truth": 35,
             "detected": 1,
-            "recall": 0.0286
+            "recall": 0.0286,
+            "recall_wilson_95_ci": [
+              0.0051,
+              0.1453
+            ]
           },
           "integration": {
             "total_in_ground_truth": 3,
             "detected": 1,
-            "recall": 0.3333
+            "recall": 0.3333,
+            "recall_wilson_95_ci": [
+              0.0615,
+              0.7923
+            ]
           }
         },
-        "runtime_seconds": 3.101,
-        "throughput_tx_per_sec": 8062.2,
-        "ms_per_tx": 0.124
+        "runtime_seconds": 4.352,
+        "throughput_tx_per_sec": 5744.7,
+        "ms_per_tx": 0.174
       }
     },
     "tuned_thresholds": {
@@ -175,6 +239,10 @@
         "false_negatives": 44,
         "precision": 1.0,
         "recall": 0.0435,
+        "recall_wilson_95_ci": [
+          0.012,
+          0.1453
+        ],
         "f1_score": 0.0833,
         "specificity": 1.0,
         "false_positive_rate": 0.0,
@@ -185,17 +253,29 @@
           "structuring": {
             "total_in_ground_truth": 8,
             "detected": 2,
-            "recall": 0.25
+            "recall": 0.25,
+            "recall_wilson_95_ci": [
+              0.0715,
+              0.5907
+            ]
           },
           "layering": {
             "total_in_ground_truth": 35,
             "detected": 0,
-            "recall": 0.0
+            "recall": 0.0,
+            "recall_wilson_95_ci": [
+              0.0,
+              0.0989
+            ]
           },
           "integration": {
             "total_in_ground_truth": 3,
             "detected": 0,
-            "recall": 0.0
+            "recall": 0.0,
+            "recall_wilson_95_ci": [
+              0.0,
+              0.5615
+            ]
           }
         }
       },
@@ -206,6 +286,10 @@
         "false_negatives": 39,
         "precision": 1.0,
         "recall": 0.1522,
+        "recall_wilson_95_ci": [
+          0.0757,
+          0.2822
+        ],
         "f1_score": 0.2642,
         "specificity": 1.0,
         "false_positive_rate": 0.0,
@@ -216,17 +300,29 @@
           "structuring": {
             "total_in_ground_truth": 8,
             "detected": 0,
-            "recall": 0.0
+            "recall": 0.0,
+            "recall_wilson_95_ci": [
+              0.0,
+              0.3244
+            ]
           },
           "layering": {
             "total_in_ground_truth": 35,
             "detected": 5,
-            "recall": 0.1429
+            "recall": 0.1429,
+            "recall_wilson_95_ci": [
+              0.0626,
+              0.2938
+            ]
           },
           "integration": {
             "total_in_ground_truth": 3,
             "detected": 2,
-            "recall": 0.6667
+            "recall": 0.6667,
+            "recall_wilson_95_ci": [
+              0.2077,
+              0.9385
+            ]
           }
         }
       },
@@ -237,6 +333,10 @@
         "false_negatives": 46,
         "precision": 0.0,
         "recall": 0.0,
+        "recall_wilson_95_ci": [
+          0.0,
+          0.0771
+        ],
         "f1_score": 0.0,
         "specificity": 0.9999,
         "false_positive_rate": 0.00012,
@@ -247,20 +347,32 @@
           "structuring": {
             "total_in_ground_truth": 8,
             "detected": 0,
-            "recall": 0.0
+            "recall": 0.0,
+            "recall_wilson_95_ci": [
+              0.0,
+              0.3244
+            ]
           },
           "layering": {
             "total_in_ground_truth": 35,
             "detected": 0,
-            "recall": 0.0
+            "recall": 0.0,
+            "recall_wilson_95_ci": [
+              0.0,
+              0.0989
+            ]
           },
           "integration": {
             "total_in_ground_truth": 3,
             "detected": 0,
-            "recall": 0.0
+            "recall": 0.0,
+            "recall_wilson_95_ci": [
+              0.0,
+              0.5615
+            ]
           }
         },
-        "runtime_seconds": 2.527
+        "runtime_seconds": 3.847
       },
       "hybrid_combined_suite": {
         "true_positives": 9,
@@ -269,6 +381,10 @@
         "false_negatives": 37,
         "precision": 0.75,
         "recall": 0.1957,
+        "recall_wilson_95_ci": [
+          0.1065,
+          0.3317
+        ],
         "f1_score": 0.3103,
         "specificity": 0.9999,
         "false_positive_rate": 0.00012,
@@ -279,17 +395,29 @@
           "structuring": {
             "total_in_ground_truth": 8,
             "detected": 2,
-            "recall": 0.25
+            "recall": 0.25,
+            "recall_wilson_95_ci": [
+              0.0715,
+              0.5907
+            ]
           },
           "layering": {
             "total_in_ground_truth": 35,
             "detected": 5,
-            "recall": 0.1429
+            "recall": 0.1429,
+            "recall_wilson_95_ci": [
+              0.0626,
+              0.2938
+            ]
           },
           "integration": {
             "total_in_ground_truth": 3,
             "detected": 2,
-            "recall": 0.6667
+            "recall": 0.6667,
+            "recall_wilson_95_ci": [
+              0.2077,
+              0.9385
+            ]
           }
         }
       }
@@ -305,6 +433,10 @@
       "false_negatives": 88,
       "precision": 1.0,
       "recall": 0.0222,
+      "recall_wilson_95_ci": [
+        0.0061,
+        0.0774
+      ],
       "f1_score": 0.0435,
       "specificity": 1.0,
       "false_positive_rate": 0.0,
@@ -315,20 +447,32 @@
         "structuring": {
           "total_in_ground_truth": 16,
           "detected": 2,
-          "recall": 0.125
+          "recall": 0.125,
+          "recall_wilson_95_ci": [
+            0.035,
+            0.3602
+          ]
         },
         "layering": {
           "total_in_ground_truth": 69,
           "detected": 0,
-          "recall": 0.0
+          "recall": 0.0,
+          "recall_wilson_95_ci": [
+            0.0,
+            0.0527
+          ]
         },
         "integration": {
           "total_in_ground_truth": 5,
           "detected": 0,
-          "recall": 0.0
+          "recall": 0.0,
+          "recall_wilson_95_ci": [
+            0.0,
+            0.4345
+          ]
         }
       },
-      "runtime_seconds": 0.007
+      "runtime_seconds": 0.009
     },
     "tier_2_behavioral_anomaly": {
       "true_positives": 2,
@@ -337,6 +481,10 @@
       "false_negatives": 88,
       "precision": 0.6667,
       "recall": 0.0222,
+      "recall_wilson_95_ci": [
+        0.0061,
+        0.0774
+      ],
       "f1_score": 0.043,
       "specificity": 1.0,
       "false_positive_rate": 2e-05,
@@ -347,20 +495,32 @@
         "structuring": {
           "total_in_ground_truth": 16,
           "detected": 0,
-          "recall": 0.0
+          "recall": 0.0,
+          "recall_wilson_95_ci": [
+            0.0,
+            0.1936
+          ]
         },
         "layering": {
           "total_in_ground_truth": 69,
           "detected": 1,
-          "recall": 0.0145
+          "recall": 0.0145,
+          "recall_wilson_95_ci": [
+            0.0026,
+            0.0776
+          ]
         },
         "integration": {
           "total_in_ground_truth": 5,
           "detected": 1,
-          "recall": 0.2
+          "recall": 0.2,
+          "recall_wilson_95_ci": [
+            0.0362,
+            0.6245
+          ]
         }
       },
-      "runtime_seconds": 1.306
+      "runtime_seconds": 0.79
     },
     "tier_3_graph_topology": {
       "true_positives": 0,
@@ -369,6 +529,10 @@
       "false_negatives": 90,
       "precision": 0.0,
       "recall": 0.0,
+      "recall_wilson_95_ci": [
+        0.0,
+        0.0409
+      ],
       "f1_score": 0.0,
       "specificity": 0.9997,
       "false_positive_rate": 0.000281,
@@ -379,20 +543,32 @@
         "structuring": {
           "total_in_ground_truth": 16,
           "detected": 0,
-          "recall": 0.0
+          "recall": 0.0,
+          "recall_wilson_95_ci": [
+            0.0,
+            0.1936
+          ]
         },
         "layering": {
           "total_in_ground_truth": 69,
           "detected": 0,
-          "recall": 0.0
+          "recall": 0.0,
+          "recall_wilson_95_ci": [
+            0.0,
+            0.0527
+          ]
         },
         "integration": {
           "total_in_ground_truth": 5,
           "detected": 0,
-          "recall": 0.0
+          "recall": 0.0,
+          "recall_wilson_95_ci": [
+            0.0,
+            0.4345
+          ]
         }
       },
-      "runtime_seconds": 2.993
+      "runtime_seconds": 4.314
     },
     "hybrid_combined_suite": {
       "true_positives": 4,
@@ -401,6 +577,10 @@
       "false_negatives": 86,
       "precision": 0.2105,
       "recall": 0.0444,
+      "recall_wilson_95_ci": [
+        0.0174,
+        0.1088
+      ],
       "f1_score": 0.0734,
       "specificity": 0.9997,
       "false_positive_rate": 0.000301,
@@ -411,22 +591,39 @@
         "structuring": {
           "total_in_ground_truth": 16,
           "detected": 2,
-          "recall": 0.125
+          "recall": 0.125,
+          "recall_wilson_95_ci": [
+            0.035,
+            0.3602
+          ]
         },
         "layering": {
           "total_in_ground_truth": 69,
           "detected": 1,
-          "recall": 0.0145
+          "recall": 0.0145,
+          "recall_wilson_95_ci": [
+            0.0026,
+            0.0776
+          ]
         },
         "integration": {
           "total_in_ground_truth": 5,
           "detected": 1,
-          "recall": 0.2
+          "recall": 0.2,
+          "recall_wilson_95_ci": [
+            0.0362,
+            0.6245
+          ]
         }
       },
-      "runtime_seconds": 21.729,
-      "throughput_tx_per_sec": 2301.1,
-      "ms_per_tx": 0.435
+      "runtime_seconds": 5.148,
+      "throughput_tx_per_sec": 9712.5,
+      "ms_per_tx": 0.103,
+      "tiers_included": [
+        "Tier 1: Rules (Structuring $8k-$10k AUD, 48h, min 2)",
+        "Tier 2: Behavioral Anomaly (Z > 3.0, >= $10k)",
+        "Tier 3: Graph Topology (Fan-Out 5+ in 1h + Constrained Cycles <= 48h, <= 55% variance)"
+      ]
     }
   }
 }

@@ -113,7 +113,7 @@ def detect_structuring(
                 "transaction_count": len(flagged_tx_ids),
                 "description": (
                     f"User {data['user_name']} ({u_id}) performed {len(flagged_tx_ids)} transactions "
-                    f"between $9,000 and $9,999 totaling ${total_amount:,.2f} within a 48-hour window."
+                    f"between ${lower_bound:,.0f} and ${upper_bound:,.0f} totaling ${total_amount:,.2f} within a {window_hours:.0f}-hour window."
                 )
             })
 
