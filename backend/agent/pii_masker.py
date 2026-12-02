@@ -89,8 +89,8 @@ def _get_engines():
         return _ANALYZER_INSTANCE, _ANONYMIZER_INSTANCE
 
     except Exception as exc:
-        logger.warning("Could not initialize full Presidio NLP pipeline: %s. Using rule-based fallback.", exc)
-        return None, None
+        logger.error("Could not initialize full Presidio NLP pipeline: %s", exc)
+        raise RuntimeError("Presidio/spaCy failed to initialize. Aborting to prevent PII leak.") from exc
 
 
 def mask_pii(
@@ -122,46 +122,46 @@ def mask_pii(
     target_entities = entities or TARGET_ENTITIES
     analyzer, anonymizer = _get_engines()
 
-    if analyzer is not None and anonymizer is not None:
-        try:
-            from presidio_anonymizer.entities import OperatorConfig
+    try:
+        from presidio_anonymizer.entities import OperatorConfig
 
-            # Identify spans of existing placeholders like <PERSON>, <ACCOUNT_NUMBER>
-            existing_spans = [
-                (m.start(), m.end()) for m in re.finditer(r"<[A-Z_]+>", masked)
-            ]
+        # Identify spans of existing placeholders like <PERSON>, <ACCOUNT_NUMBER>
+        existing_spans = [
+            (m.start(), m.end()) for m in re.finditer(r"<[A-Z_]+>", masked)
+        ]
 
-            results = analyzer.analyze(
-                text=masked,
-                entities=target_entities,
-                language="en",
-                allow_list=KNOWN_PLACEHOLDERS
-            )
+        results = analyzer.analyze(
+            text=masked,
+            entities=target_entities,
+            language="en",
+            allow_list=KNOWN_PLACEHOLDERS
+        )
 
-            # Filter out any detection results that overlap with existing placeholders
-            if results and existing_spans:
-                filtered_results = []
-                for res in results:
-                    overlaps = any(
-                        not (res.end <= p_start or res.start >= p_end)
-                        for p_start, p_end in existing_spans
-                    )
-                    if not overlaps:
-                        filtered_results.append(res)
-                results = filtered_results
-
-            if results:
-                operators = {ent: OperatorConfig("replace", {"new_value": f"<{ent}>"}) for ent in target_entities}
-                operators["DEFAULT"] = OperatorConfig("replace", {"new_value": "<PII>"})
-
-                anonymized = anonymizer.anonymize(
-                    text=masked,
-                    analyzer_results=results,
-                    operators=operators
+        # Filter out any detection results that overlap with existing placeholders
+        if results and existing_spans:
+            filtered_results = []
+            for res in results:
+                overlaps = any(
+                    not (res.end <= p_start or res.start >= p_end)
+                    for p_start, p_end in existing_spans
                 )
-                masked = anonymized.text
-        except Exception as err:
-            logger.warning("Presidio anonymization failed: %s. Continuing with regex fallback.", err)
+                if not overlaps:
+                    filtered_results.append(res)
+            results = filtered_results
+
+        if results:
+            operators = {ent: OperatorConfig("replace", {"new_value": f"<{ent}>"}) for ent in target_entities}
+            operators["DEFAULT"] = OperatorConfig("replace", {"new_value": "<PII>"})
+
+            anonymized = anonymizer.anonymize(
+                text=masked,
+                analyzer_results=results,
+                operators=operators
+            )
+            masked = anonymized.text
+    except Exception as err:
+        logger.error("Presidio anonymization failed: %s", err)
+        raise RuntimeError("Presidio/spaCy anonymization failed. Aborting to prevent PII leak.") from err
 
     # Layer 3: Comprehensive regex safety net (skips text already inside angle brackets)
     # Mask emails

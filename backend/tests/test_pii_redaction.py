@@ -240,6 +240,53 @@ class TestPIIRedaction:
         assert unseen_name not in combined_payload
         assert "<PERSON>" in combined_payload
 
+    def test_presidio_init_failure_aborts_without_silent_fallback(self):
+        """
+        Asserts that if Presidio/spaCy fails to initialize, mask_pii raises
+        RuntimeError instead of silently falling back to rule-based KYC matching,
+        and context_gatherer propagates the error rather than passing unmasked context.
+        """
+        import agent.pii_masker as pii_masker_mod
+
+        orig_analyzer = pii_masker_mod._ANALYZER_INSTANCE
+        orig_anonymizer = pii_masker_mod._ANONYMIZER_INSTANCE
+        pii_masker_mod._ANALYZER_INSTANCE = None
+        pii_masker_mod._ANONYMIZER_INSTANCE = None
+
+        try:
+            with patch(
+                "presidio_analyzer.nlp_engine.NlpEngineProvider",
+                side_effect=OSError("en_core_web_sm not found"),
+            ):
+                with pytest.raises(RuntimeError, match="Presidio/spaCy failed to initialize"):
+                    mask_pii("Unseen Name John Doe sent $9,500", known_pii={"Allison Hill": "<PERSON>"})
+
+                mock_profile = {
+                    "id": "USR_0001",
+                    "name": "Allison Hill",
+                    "email": "allison.hill@enterprisebank.com",
+                    "account_number": "RCSN00133890838637",
+                    "created_at": "2024-01-15T09:00:00",
+                    "sent_tx_count": 1,
+                    "total_sent_volume": 9500.0,
+                    "received_tx_count": 0,
+                    "total_received_volume": 0.0,
+                }
+                with patch("agent.investigator.get_session") as mock_session_ctx:
+                    mock_session = MagicMock()
+                    mock_session_ctx.return_value.__enter__.return_value = mock_session
+                    mock_session.run.return_value = [mock_profile]
+
+                    with pytest.raises(RuntimeError, match="Presidio/spaCy failed to initialize"):
+                        context_gatherer({
+                            "alert_data": {"alert_type": "STRUCTURING", "user_id": "USR_0001", "evidence": "John Doe"},
+                            "graph_context": "",
+                            "sar_report": "",
+                        })
+        finally:
+            pii_masker_mod._ANALYZER_INSTANCE = orig_analyzer
+            pii_masker_mod._ANONYMIZER_INSTANCE = orig_anonymizer
+
 
 if __name__ == "__main__":
     pytest.main(["-v", __file__])

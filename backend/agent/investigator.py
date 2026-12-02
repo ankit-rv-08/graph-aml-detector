@@ -167,7 +167,8 @@ def context_gatherer(state: InvestigatorState) -> Dict[str, Any]:
         context_str = mask_pii(context_str, known_pii=known_pii)
         logger.info("Presidio PII Masking applied: customer identities redacted with structured placeholders.")
     except Exception as exc:
-        logger.warning("PII masking failed with exception: %s. Proceeding with unmasked context.", exc)
+        logger.error("PII masking failed: %s. Aborting investigation to prevent PII leak.", exc)
+        raise
 
     return {"graph_context": context_str}
 

@@ -846,7 +846,7 @@ By matching the production constraints in `backend/detectors/graph_topology.py`:
 
 - **Tiers Included**: Tier 1 (Structuring Rules) + Tier 2 (Behavioral Z-Score Anomaly) + Tier 3 (Graph Fan-Out & Constrained Cycles)
 - **Full Pipeline Runtime**: `{m_comb_full['runtime_seconds']} seconds`
-- **Throughput**: Full pipeline throughput: `{m_comb_full['throughput_tx_per_sec']:,} tx/s` (`{m_comb_full['ms_per_tx']} ms / transaction`). Split B production default throughput: `{m_comb_def['throughput_tx_per_sec']:,} tx/s` (`{m_comb_def['runtime_seconds']}s`, `{m_comb_def['ms_per_tx']} ms / transaction`).
+- **Throughput**: Full pipeline throughput (Tiers 1 + 2 + 3, 50,000 rows): `{m_comb_full['throughput_tx_per_sec']:,} tx/s` (`{m_comb_full['runtime_seconds']}s`, `{m_comb_full['ms_per_tx']} ms / transaction`). Split B production default throughput (Tiers 1 + 2 + 3, 25,001 rows): `{m_comb_def['throughput_tx_per_sec']:,} tx/s` (`{m_comb_def['runtime_seconds']}s`, `{m_comb_def['ms_per_tx']} ms / transaction`).
 - **Full Precision**: `{m_comb_full['precision']:.4f}` | **Full Recall**: `{m_comb_full['recall']:.4f}` (95% Wilson CI: [{m_comb_full['recall_wilson_95_ci'][0]*100:.2f}%, {m_comb_full['recall_wilson_95_ci'][1]*100:.2f}%]) | **Full F1**: `{m_comb_full['f1_score']:.4f}`
 """
 

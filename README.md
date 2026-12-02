@@ -1,8 +1,8 @@
 # GraphAML - Anti-Money Laundering Case Manager
 
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.110.0+-009688.svg?style=flat&logo=fastapi)](https://fastapi.tiangolo.com)
-[![Neo4j](https://img.shields.io/badge/Neo4j-5.18.0+-008CC1.svg?style=flat&logo=neo4j)](https://neo4j.com)
-[![LangGraph](https://img.shields.io/badge/LangGraph-0.0.30+-blue.svg?style=flat)](https://github.com/langchain-ai/langgraph)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.110.0-009688.svg?style=flat&logo=fastapi)](https://fastapi.tiangolo.com)
+[![Neo4j](https://img.shields.io/badge/Neo4j-5.18.0-008CC1.svg?style=flat&logo=neo4j)](https://neo4j.com)
+[![LangGraph](https://img.shields.io/badge/LangGraph-0.0.30-blue.svg?style=flat)](https://github.com/langchain-ai/langgraph)
 [![Next.js](https://img.shields.io/badge/Next.js-16.4.6-black.svg?style=flat&logo=next.js)](https://nextjs.org)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -99,7 +99,7 @@ Integrated **Microsoft Presidio** to redact `<PERSON>` and `<ACCOUNT_NUMBER>` be
 ```bash
 PYTHONPATH=backend backend/venv/bin/pytest -v backend/tests/
 ```
-*Result*: 11 tests passed (unit masking, bracket protection against double-masking, unseen-name Presidio NER redaction absent from KYC DB, end-to-end LLM payload leak inspection, and Tier 1 + Tier 3 detector unit tests).
+*Result*: 12 tests passed (unit masking, bracket protection against double-masking, unseen-name Presidio NER redaction absent from KYC DB, end-to-end LLM payload leak inspection, fail-closed Presidio initialization assertion, and Tier 1 + Tier 3 detector unit tests). PII tests require the spaCy `en_core_web_sm` model (`python -m spacy download en_core_web_sm`).
 
 > Unit tests mock the Neo4j `get_session` layer for deterministic logic testing. Integration is verified via the Docker Compose ingestion pipeline.
 
@@ -107,7 +107,7 @@ PYTHONPATH=backend backend/venv/bin/pytest -v backend/tests/
 
 ## 📊 Benchmarks & Evaluation
 
-Benchmarks (`benchmarks/results/*.json`) were produced on Apple Silicon (MacBook); the Windows machine ran only unit tests (`backend/tests/test_detectors.py`).
+Benchmarks (`benchmarks/results/*.json`) were produced on Apple Silicon (MacBook); the Windows machine ran only the unit test suite (`backend/tests/`).
 
 All metrics reported below are **empirically measured and reproducible** via `backend/venv/bin/python benchmarks/evaluate_detectors.py`. Full metric JSON files and parametric sweeps are saved in [benchmarks/results/amlnet_benchmark_metrics.json](file:///Users/ankith/Projects/GraphAML/benchmarks/results/amlnet_benchmark_metrics.json) and [benchmarks/results/threshold_sweep.json](file:///Users/ankith/Projects/GraphAML/benchmarks/results/threshold_sweep.json).
 
@@ -177,7 +177,7 @@ Matching the exact constraints in [backend/detectors/graph_topology.py](file:///
 - **Source**: Zenodo Record [16736515](https://zenodo.org/records/16736515) (AUSTRAC-compliant multi-agent behavioral dataset).
 - **Tiers Included in Pipeline Throughput**: Tier 1 (Structuring Rules) + Tier 2 (Behavioral Z-Score Anomaly) + Tier 3 (Graph Fan-Out & Constrained Cycles).
 - **Full Pipeline Evaluation Time**: 9.989 seconds (50,000 rows).
-- **Throughput**: Full pipeline throughput: **5,005.5 tx/s** (0.200 ms per transaction across 50,000 rows). Split B production default throughput: **5,705.4 tx/s** (4.382s across 25,001 rows, 0.175 ms per transaction).
+- **Throughput**: Full pipeline throughput (Tiers 1 + 2 + 3, 50,000 rows): **5,005.5 tx/s** (9.989s, 0.200 ms per transaction). Split B production default throughput (Tiers 1 + 2 + 3, 25,001 rows): **5,705.4 tx/s** (4.382s, 0.175 ms per transaction).
 
 | Detection Layer | Target Typology | Flagged Txns | True Positives (TP) | False Positives (FP) | Precision | Recall | Recall 95% Wilson CI | F1 Score | Runtime |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -293,4 +293,4 @@ cat benchmarks/results/benchmark_report.md
 3. **Parametric Tuning & Statistical Uncertainty on 50/50 Holdout**:
    - Programmatic max-F1 selection on Split A picks Structuring `>= $6,000` (72h window, min 2 txns: 75.00% precision at 13.64% recall on Split A) and Behavioral Anomaly `Z > 1.5` (75.00% precision at 13.64% recall on Split A). Tier 3 cycle thresholds were not tuned on Split A; only Tier 1 and Tier 2 thresholds were tuned.
    - Evaluated on Split B (noting that the $10k structuring filter was chosen after observing the full dataset distribution, which may introduce slight optimism), tuned Structuring achieves **100.00% precision** (2/2; 95% Wilson CI: [34.24%, 100.00%]) at **4.35% recall** (2 of 46 holdout cases; 95% Wilson CI: [1.20%, 14.53%]), tuned Anomaly achieves **90.00% precision** (9/10; 95% Wilson CI: [59.58%, 98.21%]) at **19.57% recall** (9 of 46 holdout cases; 95% Wilson CI: [10.65%, 33.17%]), and the combined 3-tier ensemble achieves **73.33% precision** (11/15; **95% Wilson CI: [48.05%, 89.10%]**) at **23.91% recall** (11 of 46 holdout cases; **95% Wilson CI: [13.91%, 37.94%]**, F1: 0.3607). Because the holdout sample contains only 46 laundering positives, confidence intervals remain wide.
-4. **Single-Machine Full-Pipeline Throughput**: Full pipeline throughput: **5,005.5 tx/s** (9.989s total runtime, 0.200 ms per transaction across all 50,000 AMLNet rows for Tier 1 Structuring Rules + Tier 2 Behavioral Anomaly + Tier 3 Graph Fan-Out & Constrained Cycles). Split B production default throughput: **5,705.4 tx/s** (4.382s across 25,001 rows, 0.175 ms per transaction). In production enterprise deployments with billions of daily transactions, graph traversals require distributed graph compute clusters (e.g., Neo4j Fabric or Apache Spark GraphX).
+4. **Single-Machine Pipeline Throughput**: Full pipeline throughput (Tiers 1 + 2 + 3, 50,000 rows): **5,005.5 tx/s** (9.989s total runtime, 0.200 ms per transaction across all 50,000 AMLNet rows for Tier 1 Structuring Rules + Tier 2 Behavioral Anomaly + Tier 3 Graph Fan-Out & Constrained Cycles). Split B production default throughput (Tiers 1 + 2 + 3, 25,001 rows): **5,705.4 tx/s** (4.382s across 25,001 holdout rows, 0.175 ms per transaction). In production enterprise deployments with billions of daily transactions, graph traversals require distributed graph compute clusters (e.g., Neo4j Fabric or Apache Spark GraphX).
