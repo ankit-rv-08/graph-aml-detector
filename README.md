@@ -1,9 +1,9 @@
 # GraphAML - Anti-Money Laundering Case Manager
 
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.110+-009688.svg?style=flat&logo=fastapi)](https://fastapi.tiangolo.com)
-[![Neo4j](https://img.shields.io/badge/Neo4j-AuraDB_Free-008CC1.svg?style=flat&logo=neo4j)](https://neo4j.com)
-[![LangGraph](https://img.shields.io/badge/LangGraph-AI_Orchestration-blue.svg?style=flat)](https://github.com/langchain-ai/langgraph)
-[![Next.js](https://img.shields.io/badge/Next.js-14+-black.svg?style=flat&logo=next.js)](https://nextjs.org)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.110.0+-009688.svg?style=flat&logo=fastapi)](https://fastapi.tiangolo.com)
+[![Neo4j](https://img.shields.io/badge/Neo4j-5.18.0+-008CC1.svg?style=flat&logo=neo4j)](https://neo4j.com)
+[![LangGraph](https://img.shields.io/badge/LangGraph-0.0.30+-blue.svg?style=flat)](https://github.com/langchain-ai/langgraph)
+[![Next.js](https://img.shields.io/badge/Next.js-16.4.6-black.svg?style=flat&logo=next.js)](https://nextjs.org)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 An enterprise-grade, hybrid Anti-Money Laundering (AML) detection and case management engine. GraphAML combines deterministic compliance rules, statistical anomaly detection, and graph topology traversal, augmented by an autonomous AI agent to generate formal Suspicious Activity Reports (SAR) for financial compliance teams.
@@ -88,7 +88,7 @@ Modern financial institutions deploy multi-tiered defense pipelines rather than 
 
 ## 🔒 Security & Privacy
 
-Integrated **Microsoft Presidio** to redact `<PERSON>` and `<ACCOUNT_NUMBER>` before transmitting data to external LLMs. Automated tests assert that names, account numbers, emails, and phones are redacted before LLM transmission.
+Integrated **Microsoft Presidio** to redact `<PERSON>` and `<ACCOUNT_NUMBER>` before transmitting data to external LLMs. Automated tests assert that known PII (names, accounts) are successfully redacted.
 
 ### Multi-Layer Defense-in-Depth Pipeline:
 1. **Deterministic KYC Entity Replacement**: Customer names, account numbers, and emails identified in database profiles are matched and replaced with `<PERSON>`, `<ACCOUNT_NUMBER>`, `<EMAIL_ADDRESS>`.
@@ -101,6 +101,8 @@ PYTHONPATH=backend backend/venv/bin/pytest -v backend/tests/
 ```
 *Result*: 11 tests passed (unit masking, bracket protection against double-masking, unseen-name Presidio NER redaction absent from KYC DB, end-to-end LLM payload leak inspection, and Tier 1 + Tier 3 detector unit tests).
 
+> Unit tests mock the Neo4j `get_session` layer for deterministic logic testing. Integration is verified via the Docker Compose ingestion pipeline.
+
 ---
 
 ## 📊 Benchmarks & Evaluation
@@ -112,7 +114,7 @@ All metrics reported below are **empirically measured and reproducible** via `ba
 ### Evaluation Methodology: 50/50 Stratified Holdout Split
 To prevent hyperparameter overfitting and ensure real out-of-sample validity, the 50,000-row AMLNet dataset (Zenodo Record [16736515](https://zenodo.org/records/16736515)) was partitioned into two stratified 50% partitions (random seed 42):
 - **Split A (Tune Set - 24,999 transactions, 44 true positives)**: Used strictly for parametric sweeps ($Z$-score thresholds and structuring window bounds). Tier 3 cycle thresholds were not tuned on Split A. Only Tier 1 and Tier 2 thresholds were tuned.
-- **Split B (Holdout Evaluation Set - 25,001 transactions, 46 true positives)**: Used strictly for out-of-sample evaluation.
+- **Split B (Holdout Evaluation Set - 25,001 transactions, 46 true positives)**: Evaluated on Split B. Note: The $10k structuring filter was chosen after observing the full dataset distribution, which may introduce slight optimism.
 
 > **Methodological Standard:** Thresholds tuned on a 50% holdout, evaluated on the remaining 50%.
 
@@ -166,7 +168,7 @@ Matching the exact constraints in [backend/detectors/graph_topology.py](file:///
 2. **Cycle duration window**: The full circular loop must complete within 48 hours.
 3. **Flow amount correlation**: Flow spread $(max - min)/max \le 50\%$.
 
-**Empirical Result**: Constrained cycle detection identified **6 flagged transactions (2 distinct cycles)** on the 50,000-row AMLNet sample (down from 455 flagged transactions / 454 FPs, a reduction of 448 FPs). However, all 6 flagged transactions were non-laundering loops (0 true positive laundering cases caught on AMLNet), demonstrating that cycle detection on real regulatory transactional graphs is noisy and requires corroboration with other tiers.
+**Empirical Result**: Tier 3 cycle detection flagged 6 transactions on the full set and 3 on the holdout, with 0 true positives (down from 455 flagged transactions / 454 FPs on the full set, a reduction of 448 FPs). This demonstrates that cycle detection on real regulatory transactional graphs is noisy and requires corroboration with other tiers.
 
 ---
 
@@ -266,8 +268,10 @@ npm run dev
 
 ## 🧪 Running Tests & Benchmarks
 
+> Unit tests mock the Neo4j `get_session` layer for deterministic logic testing. Integration is verified via the Docker Compose ingestion pipeline.
+
 ```bash
-# 1. Run PII Redaction Privacy Test Suite
+# 1. Run PII Redaction & Detector Unit Test Suite
 PYTHONPATH=backend backend/venv/bin/pytest -v
 
 # 2. Run Full AMLNet Benchmark, Threshold Sweeps & FP Analysis
@@ -281,12 +285,12 @@ cat benchmarks/results/benchmark_report.md
 
 ## Limitations
 
-1. **Typological Calibration & Domain Specifics**: Textbook US Bank Secrecy Act rules mandate currency transaction reporting (CTR) at $10,000 USD (commonly structured at $9,000-$9,999). However, AMLNet models an Australian (AUSTRAC) environment where smurfing patterns are distributed in the $5,000-$8,500 AUD band. Calibrating the Tier 1 structuring rule to $8,000-$9,999 AUD immediately achieved **100.00% precision at 25.00% structuring recall** (2 of 8 holdout cases) on the Holdout Split B.
+1. **Typological Calibration & Domain Specifics**: Textbook US Bank Secrecy Act rules mandate currency transaction reporting (CTR) at $10,000 USD (commonly structured at $9,000-$9,999). However, AMLNet models an Australian (AUSTRAC) environment where smurfing patterns are distributed in the $5,000-$8,500 AUD band. Calibrating the Tier 1 structuring rule to $8,000-$9,999 AUD immediately achieved **100.00% precision at 25.00% structuring recall** (2 of 8 holdout cases) on Split B. Note: The $10k structuring filter was chosen after observing the full dataset distribution, which may introduce slight optimism.
 2. **Sensitivity vs. Specificity Trade-offs in Graph Topology**:
    - Pure topological cycle detection flagged 454 false positives in retail transaction networks due to coincidental counterparty loops.
-   - **Strict graph constraints eliminated all false positives, but also reduced recall. A production system requires a trade-off between sensitivity and specificity.**
-   - On the AMLNet dataset, the Tier 3 cycle detector matching `backend/detectors/graph_topology.py` (48h window, 50% flow spread) flagged 6 transactions (2 distinct cycles) across 50,000 rows and 3 transactions (1 cycle) on Split B, with 0 ground-truth laundering cases. This reveals that cycle detection on real regulatory data is noisy and requires further domain-specific tuning.
+   - **Strict graph constraints eliminated 448 of 454 false positives on the full set, but also reduced recall to 0. A production system requires a trade-off between sensitivity and specificity.**
+   - Tier 3 cycle detection flagged 6 transactions on the full set and 3 on the holdout, with 0 true positives (matching `backend/detectors/graph_topology.py`: 48h window, 50% flow spread). This reveals that cycle detection on real regulatory data is noisy and requires further domain-specific tuning.
 3. **Parametric Tuning & Statistical Uncertainty on 50/50 Holdout**:
    - Programmatic max-F1 selection on Split A picks Structuring `>= $6,000` (72h window, min 2 txns: 75.00% precision at 13.64% recall on Split A) and Behavioral Anomaly `Z > 1.5` (75.00% precision at 13.64% recall on Split A). Tier 3 cycle thresholds were not tuned on Split A; only Tier 1 and Tier 2 thresholds were tuned.
-   - Evaluated blindly on the Split B holdout set, tuned Structuring achieves **100.00% precision** (2/2; 95% Wilson CI: [34.24%, 100.00%]) at **4.35% recall** (2 of 46 holdout cases; 95% Wilson CI: [1.20%, 14.53%]), tuned Anomaly achieves **90.00% precision** (9/10; 95% Wilson CI: [59.58%, 98.21%]) at **19.57% recall** (9 of 46 holdout cases; 95% Wilson CI: [10.65%, 33.17%]), and the combined 3-tier ensemble achieves **73.33% precision** (11/15; **95% Wilson CI: [48.05%, 89.10%]**) at **23.91% recall** (11 of 46 holdout cases; **95% Wilson CI: [13.91%, 37.94%]**, F1: 0.3607). Because the holdout sample contains only 46 laundering positives, confidence intervals remain wide.
+   - Evaluated on Split B (noting that the $10k structuring filter was chosen after observing the full dataset distribution, which may introduce slight optimism), tuned Structuring achieves **100.00% precision** (2/2; 95% Wilson CI: [34.24%, 100.00%]) at **4.35% recall** (2 of 46 holdout cases; 95% Wilson CI: [1.20%, 14.53%]), tuned Anomaly achieves **90.00% precision** (9/10; 95% Wilson CI: [59.58%, 98.21%]) at **19.57% recall** (9 of 46 holdout cases; 95% Wilson CI: [10.65%, 33.17%]), and the combined 3-tier ensemble achieves **73.33% precision** (11/15; **95% Wilson CI: [48.05%, 89.10%]**) at **23.91% recall** (11 of 46 holdout cases; **95% Wilson CI: [13.91%, 37.94%]**, F1: 0.3607). Because the holdout sample contains only 46 laundering positives, confidence intervals remain wide.
 4. **Single-Machine Full-Pipeline Throughput**: Full pipeline throughput: **5,005.5 tx/s** (9.989s total runtime, 0.200 ms per transaction across all 50,000 AMLNet rows for Tier 1 Structuring Rules + Tier 2 Behavioral Anomaly + Tier 3 Graph Fan-Out & Constrained Cycles). Split B production default throughput: **5,705.4 tx/s** (4.382s across 25,001 rows, 0.175 ms per transaction). In production enterprise deployments with billions of daily transactions, graph traversals require distributed graph compute clusters (e.g., Neo4j Fabric or Apache Spark GraphX).
