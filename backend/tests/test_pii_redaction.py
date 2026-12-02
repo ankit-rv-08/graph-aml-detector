@@ -1,9 +1,9 @@
 """
-test_pii_redaction.py: Comprehensive PII Redaction Test Suite.
+test_pii_redaction.py: PII Redaction Test Suite.
 
-Proves mathematically and empirically that customer personally identifiable
-information (PII) - specifically customer names, bank account numbers, emails,
-and phone numbers - NEVER reaches the external LLM prompt payload during an investigation.
+Asserts that known customer personally identifiable information (PII) -
+specifically customer names, bank account numbers, emails, and phone numbers -
+is redacted from the external LLM prompt payload during an investigation.
 """
 
 import os
@@ -56,11 +56,11 @@ class TestPIIRedaction:
 
     def test_pipeline_llm_payload_never_receives_pii(self):
         """
-        End-to-End Test: Proves that the exact message payload sent to the LLM
+        End-to-End Test: Asserts that the exact message payload sent to the LLM
         (Google Gemini / OpenRouter) by the LangGraph SAR investigator contains
-        zero unmasked customer names, account numbers, emails, or phone numbers.
-        Feeds real KYC values ("Allison Hill", "RCSN00133890838637") and asserts
-        their absolute absence from the captured LLM prompt.
+        no unmasked known customer names, account numbers, emails, or phone numbers.
+        Feeds sample KYC values ("Allison Hill", "RCSN00133890838637") and asserts
+        their absence from the captured LLM prompt.
         """
         raw_first_name = "Allison"
         raw_last_name = "Hill"
@@ -137,7 +137,7 @@ class TestPIIRedaction:
         print(combined_payload)
         print("-----------------------------------")
 
-        # Absolute Proof Assertions: raw PII strings must NEVER appear
+        # Asserts that raw PII strings do not appear in the captured payload
         assert raw_first_name not in combined_payload, (
             f"SECURITY VIOLATION: First name '{raw_first_name}' leaked into LLM prompt payload!"
         )
@@ -162,7 +162,7 @@ class TestPIIRedaction:
 
     def test_presidio_redacts_unseen_name_absent_from_kyc(self):
         """
-        Proves Presidio NLP NER catches customer/counterparty names that are NOT
+        Asserts Presidio NLP NER catches customer/counterparty names that are NOT
         present in the KYC database record (e.g., 'John Doe' mentioned only in
         unstructured transaction/alert text), rather than relying on known_pii lookup.
         """

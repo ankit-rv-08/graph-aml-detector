@@ -107,7 +107,7 @@ PYTHONPATH=backend backend/venv/bin/pytest -v backend/tests/
 
 ## 📊 Benchmarks & Evaluation
 
-Benchmarks were run on Apple Silicon (MacBook).
+Benchmarks (`benchmarks/results/*.json`) were produced on Apple Silicon (MacBook); the Windows machine ran only unit tests (`backend/tests/test_detectors.py`).
 
 All metrics reported below are **empirically measured and reproducible** via `backend/venv/bin/python benchmarks/evaluate_detectors.py`. Full metric JSON files and parametric sweeps are saved in [benchmarks/results/amlnet_benchmark_metrics.json](file:///Users/ankith/Projects/GraphAML/benchmarks/results/amlnet_benchmark_metrics.json) and [benchmarks/results/threshold_sweep.json](file:///Users/ankith/Projects/GraphAML/benchmarks/results/threshold_sweep.json).
 
