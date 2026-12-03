@@ -241,9 +241,7 @@
             ]
           }
         },
-        "runtime_seconds": 4.382,
-        "throughput_tx_per_sec": 5705.4,
-        "ms_per_tx": 0.175
+        "runtime_seconds": 4.382
       }
     },
     "tuned_thresholds": {

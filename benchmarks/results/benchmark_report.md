@@ -69,5 +69,5 @@ By matching the production constraints in `backend/detectors/graph_topology.py`:
 
 - **Tiers Included**: Tier 1 (Structuring Rules) + Tier 2 (Behavioral Z-Score Anomaly) + Tier 3 (Graph Fan-Out & Constrained Cycles)
 - **Full Pipeline Runtime**: `9.989 seconds`
-- **Throughput**: Full pipeline throughput (Tiers 1 + 2 + 3, 50,000 rows): `5,005.5 tx/s` (`9.989s`, `0.2 ms / transaction`). Split B production default throughput (Tiers 1 + 2 + 3, 25,001 rows): `5,705.4 tx/s` (`4.382s`, `0.175 ms / transaction`).
+- **Throughput**: Full pipeline throughput (Tiers 1 + 2 + 3, 50,000 rows): `5,005.5 tx/s` (`9.989s`, `0.2 ms / transaction`).
 - **Full Precision**: `0.2500` | **Full Recall**: `0.0444` (95% Wilson CI: [1.74%, 10.88%]) | **Full F1**: `0.0755`

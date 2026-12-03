@@ -33,7 +33,7 @@ class TestStructuringDetector:
     """Unit tests for Tier 1 rule-based structuring detection."""
 
     def test_detects_structuring_within_window(self):
-        """Flags user with >= min_tx_count transactions in band within 48h."""
+        """Flags user with >= min_tx_count transactions in default $8k-$9,999 AUD 48h band."""
         records = [
             {
                 "user_id": "USR_001",
@@ -51,13 +51,13 @@ class TestStructuringDetector:
             },
         ]
 
-        with patch("detectors.rules.get_session", return_value=_mock_neo4j_session([records])):
-            alerts = detect_structuring(
-                lower_bound=8000.0,
-                upper_bound=9999.0,
-                min_tx_count=2,
-                window_hours=48.0,
-            )
+        mock_ctx = _mock_neo4j_session([records])
+        with patch("detectors.rules.get_session", return_value=mock_ctx):
+            # Call with production defaults: lower_bound=8000.0, upper_bound=9999.0, min_tx_count=2, window_hours=48.0
+            alerts = detect_structuring()
+
+        executed_query = mock_ctx.__enter__.return_value.run.call_args[0][0]
+        assert "t.amount >= 8000.0 AND t.amount <= 9999.0" in executed_query
 
         assert len(alerts) == 1
         alert = alerts[0]
@@ -66,6 +66,8 @@ class TestStructuringDetector:
         assert alert["transaction_count"] == 2
         assert alert["total_amount"] == 17700.0
         assert set(alert["evidence"]) == {"TX_1", "TX_2"}
+        assert "$8,000 and $9,999" in alert["description"]
+        assert "48-hour" in alert["description"]
 
     def test_ignores_transactions_outside_time_window(self):
         """Does not flag transactions separated by more than window_hours."""
